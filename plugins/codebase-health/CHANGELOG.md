@@ -9,7 +9,7 @@ verification, no journey dimension, no prevention. Full gap register with
 acceptance criteria: `docs/GAPS_SPEC.md`.
 
 - **`/verify` — fix verification (the back half of the loop).** Findings get stable
-  fingerprints (`category:path:symbol`) persisted in `audit/state.json`
+  fingerprints (`path:symbol:slug`; category is metadata) persisted in `audit/state.json`
   (schema-versioned, corrupt→first-run). `/verify` re-judges each: OPEN / PARTIAL /
   FIXED / REGRESSED / STALE — FIXED requires evidence (`verified_by`), and
   "looks fixed, no test" is PARTIAL by definition. Debt ratchet on

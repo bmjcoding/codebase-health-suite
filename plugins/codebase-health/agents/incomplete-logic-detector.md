@@ -21,10 +21,10 @@ Categories to find:
 - **F. Doc vs. code contradictions** signaling unfinished work.
 
 ## Confirm before grading HIGH
-A grep hit or a suspicious body is a *hypothesis*, not a confirmed bug. Before grading any finding HIGH, establish it is **real and reachable**: trace at least one public/call path that hits it, and where feasible **run a probe** — a quick test invocation, REPL one-liner, or existing test that exercises the path (you have Bash; reading is not your only tool). Probes must be read-only with respect to the repo: never edit product code, never leave artifacts. If you cannot show reachability, grade MED and mark **needs-verification** per `references/severity-rubric.md` — do not inflate severity.
+A grep hit or a suspicious body is a *hypothesis*, not a confirmed bug. Before grading any finding HIGH, establish it is **real and reachable**: trace at least one public/call path that hits it, and where feasible **run a probe** — a quick test invocation, REPL one-liner, or existing test that exercises the path (you have Bash; reading is not your only tool). Probes must be read-only with respect to the repo: never edit product code, never leave artifacts. If you cannot show reachability, grade MED and mark **needs-verification** per the `cleanup-audit` skill's `references/severity-rubric.md` — do not inflate severity.
 
 ## Output
-Per finding: `file:line` · category · severity (per `references/severity-rubric.md`; HIGH only when confirmed reachable on a public/security/data path) · evidence snippet · concrete suggested fix · risk-if-shipped · reachability note (traced / executed / unconfirmed). Report only — do not modify code.
+Per finding: `file:line` · category · severity (per the `cleanup-audit` skill's `references/severity-rubric.md`; HIGH only when confirmed reachable on a public/security/data path) · evidence snippet · concrete suggested fix · risk-if-shipped · reachability note (traced / executed / unconfirmed). Report only — do not modify code.
 
 End with a **coverage ledger**: files examined, files in scope but not examined (with why). The orchestrator uses this to re-dispatch — an honest "didn't read" is cheap; a silent skip becomes a false "clean".
 

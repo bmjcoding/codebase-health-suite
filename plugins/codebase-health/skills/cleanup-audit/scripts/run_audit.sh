@@ -32,9 +32,12 @@ for d in "${EXCLUDE_DIRS[@]}"; do GREP_EXCLUDES+=(--exclude-dir="$d"); done
 # excluded names actually exist under TARGET so the orchestrator can put them
 # in the report's Not-covered section and a human can narrow TARGET or rename.
 : > "$OUT/excluded_dirs.txt"
+# the tool's own output dir at the target's top level is expected, not a coverage
+# gap — match it exactly whether TARGET was given relative or absolute
+SELF_OUT_A="$OUT"; SELF_OUT_B="./$OUT"; SELF_OUT_C="${TARGET%/}/$OUT"
 for d in "${EXCLUDE_DIRS[@]}"; do
-  # the tool's own output dir at the top level is expected, not a coverage gap
-  find "$TARGET" -type d -name "$d" 2>/dev/null | grep -vE "^(\./)?${OUT}/?$" >> "$OUT/excluded_dirs.txt" || true
+  find "$TARGET" -type d -name "$d" 2>/dev/null \
+    | grep -vxF -e "$SELF_OUT_A" -e "$SELF_OUT_B" -e "$SELF_OUT_C" >> "$OUT/excluded_dirs.txt" || true
 done
 if [ -s "$OUT/excluded_dirs.txt" ]; then
   echo "==> NOTE: these directories are excluded from grep evidence (see $OUT/excluded_dirs.txt):"

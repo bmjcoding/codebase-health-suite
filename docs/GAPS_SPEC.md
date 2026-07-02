@@ -13,7 +13,7 @@ no journey dimension, no prevention between audits.
 
 | ID | Gap | Acceptance criterion |
 |---|---|---|
-| LC1 | No stable finding identity across runs | `references/audit-state-and-verify.md` defines fingerprint = `sha1(category:path:symbol)` (no line numbers), schema-versioned `audit/state.json`; `/audit` writes it |
+| LC1 | No stable finding identity across runs | `references/audit-state-and-verify.md` defines fingerprint = `sha1(path:symbol:slug)` (no line numbers; category is metadata — revised in round 2 after the original `category:path:symbol` scheme collided on same-category defects and broke cross-agent dedup), schema-versioned `audit/state.json`; `/audit` writes it |
 | LC2 | No fix-verification mode | New read-only `/verify` command grades each prior finding OPEN / FIXED / PARTIAL / REGRESSED / STALE with file:line or test evidence per verdict |
 | LC3 | SPEC items have no completion tracking | `spec-format.md` per-item `Status` field + `docs/FIX_LOG.md` discipline (finding → commit → test) |
 | LC4 | No ratchet | `state.json` persists marker/suppression counts; `/verify` and the prevention check compare against them |
