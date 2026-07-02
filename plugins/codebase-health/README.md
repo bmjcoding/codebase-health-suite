@@ -1,44 +1,80 @@
 # Codebase Health
 
-A Claude Code plugin to audit and clean up any large codebase. Deterministic tools find the evidence; LLM agents make the judgment — including the things tools can't catch.
+A Claude Code plugin to audit and clean up any large codebase — as a **closed
+loop**, not a one-shot report. Deterministic tools find the evidence; LLM agents
+make the judgment; coverage is measured, not assumed; findings get stable
+fingerprints; and `/verify` grades every fix with evidence before it counts.
 
 ## What it does
 
 | Area | How |
 |---|---|
 | Dead / unused / redundant code | `dead-code-cleanup` agent + per-language tool pack (vulture/knip/cargo-udeps/deadcode) |
-| **Incomplete logic** (stubs, fake implementations, silent no-ops) | `incomplete-logic-detector` agent — LLM judgment, the piece off-the-shelf tools miss |
+| **Incomplete logic** (stubs, fake implementations, silent no-ops, suppressed diagnostics) | `incomplete-logic-detector` agent — LLM judgment + coverage/suppression/git-history evidence |
 | Doc / comment hygiene | `dead-code-cleanup` agent (Phase 4) |
+| **Documented user journeys** (does what the docs promise actually work?) | `journey-walker` agent — traces (and where safe, executes) every documented workflow entry→outcome; docs-vs-API drift |
 | Security vulnerabilities | `security-auditor` agent + bandit/semgrep/audit/gitleaks |
-| Performance issues | `performance-analyzer` agent + complexity tools |
-| **Architecture / shape** (shallow modules, leaky seams, over-abstraction, extracted-for-testability) | `architecture-reviewer` agent — the strictness layer for code that passes lint/types but still feels off |
+| Performance issues | `performance-analyzer` agent — **measure-first**: HIGH findings carry numbers |
+| **Architecture / shape** (shallow modules, leaky seams, over-abstraction) | `architecture-reviewer` agent — the strictness layer for code that passes lint/types but still feels off |
 | Verified bug fixing | `/diagnose-bug` — red-capable feedback loop before hypothesizing, regression test at a correct seam |
+| **Fix verification** | `/verify` — grades every prior finding OPEN/PARTIAL/FIXED/REGRESSED/STALE with evidence; runs the debt ratchet |
 | Safe deletion | graded SAFE/CAUTION/DANGER workflow + deletion test + `DELETION_LOG.md` |
-| End-to-end orchestration | `/audit` — one command → findings markdown + implementation spec + offline HTML view |
+| Prevention between audits | warn-only hook flags newly introduced markers/suppressions (`check_new_debt.sh`) |
+| End-to-end orchestration | `/audit` — six agents to measured coverage → report + spec + state + offline HTML |
 
-The architecture and diagnosis layers adapt Matt Pocock's engineering skills ([mattpocock/skills](https://github.com/mattpocock/skills), MIT) — deep-module vocabulary, the deletion test, "the interface is the test surface," and the feedback-loop-first bug discipline.
+The architecture and diagnosis layers adapt Matt Pocock's engineering skills
+([mattpocock/skills](https://github.com/mattpocock/skills), MIT).
 
-Language-agnostic methodology with tool packs for **Python, TypeScript/JS, Rust, and Go**. Adding a language only touches the tool pack — the incomplete-logic, doc-hygiene, and safe-deletion phases are prompt-driven and unchanged.
+Language-agnostic methodology with tool packs for **Python, TypeScript/JS, Rust,
+and Go**. Adding a language only touches the tool pack — the judgment phases are
+prompt-driven and unchanged.
 
 ## Commands
 
-- `/audit` — **the one command.** Runs everything end to end → `audit/HEALTH_REPORT.md` (findings) + `audit/SPEC.md` (implementation plan) + `audit/HEALTH_REPORT.html` (offline, self-contained visual view for human review).
-- `/health-audit` — full audit (all five agents) → `audit/HEALTH_REPORT.md`
-- `/dead-code` — find + safely remove dead/unused/redundant code
-- `/incomplete-logic` — find partially-implemented logic only
-- `/architecture` — review shape: shallow modules, leaky seams, over-abstraction
-- `/diagnose-bug` — verify + fix a bug with a feedback loop and regression test
+- `/audit` — **the one command.** Six agents in parallel, coverage ledger +
+  loop-until-dry (a mandatory **Not covered** section — "clean" and "unread" are
+  never conflated), adversarial verification of HIGH+ findings, then:
+  `audit/HEALTH_REPORT.md` + `audit/SPEC.md` + `audit/state.json` +
+  `audit/HEALTH_REPORT.html`.
+- `/verify` — the back half of the loop. Re-judges every fingerprinted finding
+  after fixes land: FIXED needs evidence (a regression test or explained
+  removal); "looks fixed, no test" is PARTIAL by definition. Runs the
+  marker/suppression ratchet. `--strict` for CI.
+- `/health-audit` — report-only audit (all six agents).
+- `/dead-code` — find + safely remove dead/unused/redundant code.
+- `/incomplete-logic` — find partially-implemented logic only.
+- `/architecture` — review shape: shallow modules, leaky seams, over-abstraction.
+- `/diagnose-bug` — verify + fix a bug with a feedback loop and regression test.
 
-### One-command flow (`/audit`)
+### The loop
 
 ```
-/audit  →  detect stack  →  deterministic pass  →  5 agents (parallel)
-        →  audit/HEALTH_REPORT.md   (every finding, file:line · severity · fix)
-        →  audit/SPEC.md            (SAFE-first waves, each with a regression-test seam)
-        →  audit/HEALTH_REPORT.html (severity pills + sticky TOC; no pip, no CDN)
+/audit   →  evidence (tools+markers+suppressions+coverage+git history)
+         →  6 agents to measured coverage (ledger; re-dispatch until dry)
+         →  adversarial check of HIGH+  →  report + SPEC + state.json (fingerprints)
+fixes    →  humans or agents execute SPEC waves; FIX_LOG per item
+/verify  →  every finding re-judged with evidence: OPEN/PARTIAL/FIXED/REGRESSED
+         →  ratchet: marker/suppression counts must not creep
+(hook)   →  between audits, new debt is flagged the moment it's introduced
 ```
 
-The HTML renderer (`scripts/render_report.py`) is pure stdlib — it runs in locked-down/offline environments with no internet and no internal package index. Reading HTML beats reading markdown for review.
+## Loop safety
+
+An automated loop with flawed logic must cost you wrong reports, never damaged
+code. The invariants (detection never mutates; hooks warn, never block; corrupt
+state degrades to first-run; FIXED requires evidence; nothing silently truncates)
+live in `skills/cleanup-audit/references/loop-safety.md` and bind every command,
+agent, and script.
+
+## Self-test & ground truth
+
+`scripts/self_test.sh` (repo root) runs the deterministic layer against a
+**planted-defect corpus** (`test-fixtures/planted/` + `EXPECTED_FINDINGS.yaml`):
+one instance of every taxonomy category, exclusion traps, a must-not-flag
+dynamic-dispatch decoy, a broken documented journey. Agent-level detection is
+evaluated by running `/audit` on the corpus and comparing to the manifest.
+**The miss-to-fixture rule:** every real-world miss is planted into the corpus
+*before* the detection gap is fixed — red first, so no gap can recur silently.
 
 ## Install
 
@@ -55,11 +91,17 @@ Install the language tools you use (each auto-skips if absent), e.g. Python:
 ```bash
 pip install vulture ruff deptry bandit   # deadcode/radon optional; ruff covers complexity (C901)
 ```
+For uncovered-branch evidence, run your test suite with coverage before auditing.
 
 ## Core principle
 
-Tools find evidence; you make the judgment. Nothing is deleted on tool output alone — especially a library/SDK's public API, which tools falsely flag as "unused" because only external consumers reference it.
+Tools find evidence; agents make the judgment; **nothing counts until verified**.
+Nothing is deleted on tool output alone — especially a library/SDK's public API,
+which tools falsely flag as "unused" because only external consumers reference it.
 
 ## Extending
 
-Fork it. Add agents under `agents/`, commands under `commands/`, a new language tool pack in `skills/cleanup-audit/references/cross-language-tooling.md` + a branch in `scripts/run_audit.sh`. License: MIT.
+Fork it. Add agents under `agents/`, commands under `commands/`, a new language
+tool pack in `skills/cleanup-audit/references/cross-language-tooling.md` + a
+branch in `scripts/run_audit.sh` — and plant fixtures for anything you add.
+License: MIT.

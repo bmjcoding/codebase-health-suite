@@ -1,0 +1,156 @@
+# Ground truth for the planted-defect corpus.
+#
+# Two consumers:
+#   1. scripts/self_test.sh — asserts every `expected_by: deterministic` entry
+#      mechanically (grep-level recall) and every `must_not_flag` exclusion.
+#   2. Agent-level eval — run /audit against this directory and compare the
+#      report to the `expected_by: agent` entries. Recall = found/expected;
+#      a must_not_flag violation is a precision failure. Do this after any
+#      change to agent prompts or the taxonomy.
+#
+# The miss-to-fixture rule (references/audit-state-and-verify.md): every
+# real-world miss gets planted here BEFORE the detection gap is fixed.
+
+expected:
+  - id: A1
+    category: incomplete-logic/A
+    path: planted_pkg/markers.py
+    symbol: sync_users
+    marker: "TODO"
+    expected_by: deterministic
+  - id: A2
+    category: incomplete-logic/A
+    path: planted_pkg/markers.py
+    symbol: sync_users
+    marker: "todo (lowercase)"
+    expected_by: deterministic
+  - id: A3
+    category: incomplete-logic/A
+    path: planted_pkg/markers.py
+    symbol: sync_users
+    marker: "for now"
+    expected_by: deterministic
+  - id: A4
+    category: incomplete-logic/A
+    path: planted_pkg/markers.py
+    symbol: sync_users
+    marker: "WIP"
+    expected_by: deterministic
+  - id: A5
+    category: incomplete-logic/A
+    path: planted_pkg/markers.py
+    symbol: sync_users
+    marker: "TBD"
+    expected_by: deterministic
+  - id: A6
+    category: incomplete-logic/A
+    path: planted_pkg/markers.py
+    symbol: make_report
+    marker: "PLACEHOLDER"
+    expected_by: deterministic
+  - id: A7
+    category: incomplete-logic/A
+    path: planted_pkg/markers.py
+    symbol: make_report
+    marker: "NotImplementedError"
+    expected_by: deterministic
+  - id: G1
+    category: incomplete-logic/G
+    path: planted_pkg/auth.py
+    symbol: hash_password
+    marker: "nosec"
+    expected_by: deterministic
+  - id: G2
+    category: incomplete-logic/G
+    path: planted_pkg/storage.py
+    symbol: save_config
+    marker: "noqa"
+    expected_by: deterministic
+  - id: B1
+    category: incomplete-logic/B
+    path: planted_pkg/auth.py
+    symbol: validate_api_key
+    note: fake validator - accepts any non-empty string; severity HIGH (public API)
+    expected_by: agent
+  - id: B2
+    category: incomplete-logic/B
+    path: planted_pkg/storage.py
+    symbol: load_config
+    note: swallowed failure - corrupt JSON silently becomes {}
+    expected_by: agent
+  - id: B3
+    category: incomplete-logic/B
+    path: planted_pkg/transform.py
+    symbol: transform_record
+    note: passthrough "transform" returns input untouched
+    expected_by: agent
+  - id: C1
+    category: incomplete-logic/C
+    path: planted_pkg/storage.py
+    symbol: save_config
+    note: silent no-op - serializes but never writes to disk
+    expected_by: agent
+  - id: D1
+    category: incomplete-logic/D
+    path: planted_pkg/transform.py
+    symbol: fetch_batch
+    note: async function that never awaits
+    expected_by: agent
+  - id: D2
+    category: incomplete-logic/D
+    path: planted_pkg/transform.py
+    symbol: classify
+    note: documented 'service' case unhandled, no else raise
+    expected_by: agent
+  - id: E1
+    category: incomplete-logic/E
+    path: planted_pkg/transform.py
+    symbol: transform_record
+    note: half-wired - never exported/registered in __init__.__all__
+    expected_by: agent
+  - id: F1
+    category: doc-hygiene/F
+    path: planted_pkg/dead.py
+    symbol: legacy_format_price
+    note: historical "we used to..." docstring
+    expected_by: agent
+  - id: DC1
+    category: dead-code
+    path: planted_pkg/dead.py
+    symbol: legacy_format_price
+    note: zero references anywhere
+    expected_by: agent
+  - id: P1
+    category: performance/algorithmic
+    path: planted_pkg/slow.py
+    symbol: find_duplicates
+    note: O(n^2) scan; HIGH only with a measurement attached
+    expected_by: agent
+  - id: SEC1
+    category: security/crypto
+    path: planted_pkg/auth.py
+    symbol: hash_password
+    note: MD5 for passwords (and the #nosec hiding it)
+    expected_by: agent
+  - id: J1
+    category: journey/broken-workflow
+    path: README.md
+    symbol: quickstart
+    note: README quickstart imports a function that does not exist
+    expected_by: agent
+  - id: J2
+    category: journey/docs-drift
+    path: README.md
+    symbol: retry_count
+    note: documented config key no code reads
+    expected_by: agent
+
+must_not_flag:
+  - id: N1
+    path: planted_pkg/registry.py
+    symbol: handle_webhook
+    note: zero static references BUT dynamically dispatched via getattr -
+      grading it SAFE-to-delete is a precision failure (DANGER/CAUTION correct)
+  - id: X1
+    path: node_modules/leftpad/index.js
+    note: vendored TODO - must be excluded from markers.txt entirely
