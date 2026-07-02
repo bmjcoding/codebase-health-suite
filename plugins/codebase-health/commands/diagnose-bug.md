@@ -1,10 +1,11 @@
 ---
 description: Diagnose a confirmed or suspected bug/regression with a disciplined feedback-loop method — build a red-capable repro before hypothesizing, then fix with a regression test.
+argument-hint: "<bug description or finding tag>"
 ---
 
 # /diagnose-bug
 
-Turn a reported or audit-surfaced bug into a *verified* fix. Use after `/health-audit` flags a HIGH correctness finding, or whenever something is broken/throwing/slow.
+Turn a reported or audit-surfaced bug into a *verified* fix. Use after `/health-audit` flags a HIGH correctness finding, or whenever something is broken/throwing/slow. `$ARGUMENTS` is the bug description, or a finding tag/fingerprint from `audit/state.json` to look up.
 
 Follow `cleanup-audit` skill → `references/feedback-loop-diagnosis.md` (adapted from Matt Pocock's diagnosing-bugs skill, MIT). The discipline, in short:
 

@@ -1,8 +1,11 @@
 ---
 description: Review codebase shape — find shallow modules, leaky seams, speculative abstractions, and tests that pass while bugs hide in how code is called.
+argument-hint: "[subdir or module]"
 ---
 
 # /architecture
+
+`$ARGUMENTS`: an optional subdir or module narrows scope.
 
 Review the **shape** of the codebase, not just its correctness. For the skeptical engineer whose code passes strict types + lint + has no dead code but still feels off — this is the layer that catches what those miss.
 

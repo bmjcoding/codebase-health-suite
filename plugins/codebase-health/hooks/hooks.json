@@ -1,0 +1,16 @@
+{
+  "description": "Warn (never block) when an edit introduces new incompleteness markers or suppressed diagnostics — the between-audits half of the debt ratchet.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/skills/cleanup-audit/scripts/check_new_debt.sh\" --hook"
+          }
+        ]
+      }
+    ]
+  }
+}

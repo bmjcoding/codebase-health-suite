@@ -1,8 +1,11 @@
 ---
 description: Detect partially-implemented logic — stubs, placeholders, fake implementations, silent no-ops, NotImplementedError, and unhandled cases.
+argument-hint: "[subdir]"
 ---
 
 # /incomplete-logic
+
+`$ARGUMENTS`: an optional subdir narrows scope.
 
 Find logic that *looks* finished but isn't. This is LLM-judgment work — deterministic tools cannot catch syntactically-valid stubs and fake implementations.
 

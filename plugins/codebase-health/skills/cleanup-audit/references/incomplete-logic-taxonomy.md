@@ -8,7 +8,7 @@ Scan priority order:
 3. Error-handling and edge-case branches (where "I'll finish this later" hides).
 4. Anything touched in the last N commits if doing a targeted pass.
 
-For every finding emit: `file:line` · category · severity (HIGH/MED/LOW) · evidence snippet · concrete suggested fix.
+For every finding emit: `file:line` · category · severity (per `severity-rubric.md`) · evidence snippet · concrete suggested fix.
 
 ---
 
@@ -52,6 +52,39 @@ These *look* complete and pass tests but don't actually do the work. Read the bo
 - Docstring describes behavior the code does not implement.
 - Comment says "this also handles X" but no code handles X.
 - "Temporary" / "placeholder" / "will be replaced" comments still present.
+
+## Category G — Suppressed diagnostics
+Every suppression is a diagnostic someone chose to hide instead of fix — the most
+institutionalized form of debt because the tooling now actively agrees to ignore it.
+`run_audit.sh` collects these into `audit/suppressions.txt`; judge each one:
+- `# noqa`, `# type: ignore`, `# pylint: disable`, `# pragma: no cover` (Python)
+- `@ts-ignore`, `@ts-expect-error`, `eslint-disable*` (TS/JS)
+- `#[allow(...)]` — especially `allow(dead_code)`, `allow(unused)` (Rust)
+- `//nolint`, `#nosec` (Go / security scanners)
+- Judgment: a suppression with a comment explaining *why* and a narrow scope is
+  acceptable; a bare suppression on a public/security path is a finding (MED
+  default; HIGH if it hides a confirmed defect). Clusters of suppressions in one
+  file signal a module that was forced past the tools rather than finished.
+
+---
+
+## Per-language pattern equivalents
+
+The categories are language-agnostic; the *idioms* aren't. When scanning non-Python
+code, translate:
+
+| Pattern | Python | TypeScript / JS | Rust | Go |
+|---|---|---|---|---|
+| Explicit stub (A) | `raise NotImplementedError`, `pass`/`...` body | `throw new Error("not implemented")`, empty body | `unimplemented!()`, `todo!()` | `panic("not implemented")`, empty func |
+| Swallowed failure (B) | `except: pass` | empty `catch {}`, `.catch(() => {})` | `let _ = result;`, `.ok()` discarding Err | `_ = err`, `if err != nil {}` empty |
+| Hardcoded success (B) | `return True` validator | `return true` validator | `Ok(())` without doing the work | `return nil` without doing the work |
+| Placeholder value (B) | `return {"id": 1}` literal | `return { id: 1 }` literal | `Default::default()` where real data implied | zero-value struct where real data implied |
+| Missing case (D) | `if/elif` without `else: raise` | `switch` without `default` throw / non-exhaustive union | `match` with catch-all `_ => {}` arm doing nothing | `switch` without `default` |
+| Half-async (D) | `async def` that never awaits | `async` that never awaits | `async fn` returning ready futures only | goroutine that never signals its WaitGroup/channel |
+| Unregistered path (E) | missing from `__all__`/registry | missing from barrel export / router table | not wired into the dispatch `match` / inventory | not registered in `init()` / route table |
+
+Rust and Go compilers catch some C/D instances at build time — do not re-report
+what the compiler already rejects; focus on what compiles cleanly and still lies.
 
 ---
 

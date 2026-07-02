@@ -1,8 +1,12 @@
 ---
 description: Find and (with approval) safely remove dead, unused, and redundant code using tool evidence plus a graded deletion workflow.
+argument-hint: "[subdir] [--remove]"
 ---
 
 # /dead-code
+
+`$ARGUMENTS`: an optional subdir narrows scope; `--remove` requests the removal
+workflow (otherwise report-only).
 
 Find dead/unused/redundant code, then optionally remove it safely.
 

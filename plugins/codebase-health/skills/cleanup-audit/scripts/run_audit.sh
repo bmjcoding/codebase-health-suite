@@ -27,6 +27,11 @@ for d in "${EXCLUDE_DIRS[@]}"; do GREP_EXCLUDES+=(--exclude-dir="$d"); done
 have() { command -v "$1" >/dev/null 2>&1; }
 miss() { echo "    [skip] $1 not installed — $2"; }
 
+# Shared debt regexes (same definitions the prevention hook uses — see debt_patterns.sh).
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=debt_patterns.sh
+. "$SCRIPT_DIR/debt_patterns.sh"
+
 # --- Stack detection: manifests under TARGET first, then cwd (monorepo-safe) ---
 manifest() { # manifest <file> -> true if it exists in TARGET or cwd
   [ -e "$TARGET/$1" ] || [ -e "$1" ]
@@ -106,15 +111,13 @@ echo "== Cross-language =="
 # Incompleteness markers (seed for Phase 3). Case-insensitive; includes every
 # marker the taxonomy lists ("for now" included). Excludes vendored/build/audit dirs.
 echo "-> grep incompleteness markers (seed for Phase 3)"
-grep -riEn "${GREP_EXCLUDES[@]}" \
-  "TODO|FIXME|XXX|HACK|STUB|WIP|TBD|PLACEHOLDER|@todo|NotImplementedError|unimplemented!?|todo!|panic!\(\"not|fix later|implement later|for now|stopgap|temporary (hack|fix|workaround)" \
+grep -riEn "${GREP_EXCLUDES[@]}" "$MARKER_RE" \
   "$TARGET" 2>/dev/null > "$OUT/markers.txt" || true
 
 # Suppressed diagnostics (taxonomy Category G): every suppression is a diagnostic
 # someone chose to hide — institutionalized debt. Surface them all.
 echo "-> grep suppressed diagnostics (Category G)"
-grep -rEn "${GREP_EXCLUDES[@]}" \
-  "# ?noqa|# ?type: ?ignore|@ts-ignore|@ts-expect-error|eslint-disable|#\[allow\(|#nosec|//nolint|# pylint: ?disable|# pragma: no cover" \
+grep -rEn "${GREP_EXCLUDES[@]}" "$SUPPRESS_RE" \
   "$TARGET" 2>/dev/null > "$OUT/suppressions.txt" || true
 
 # Machine-readable counts for the ratchet (see references/audit-state-and-verify.md):
