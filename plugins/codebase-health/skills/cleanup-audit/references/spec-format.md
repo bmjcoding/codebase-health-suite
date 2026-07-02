@@ -38,6 +38,8 @@ Every finding becomes one item with all of these fields:
 
 ```markdown
 ### [TAG] <short title>
+- **Status**: Todo | In progress | Done | Verified   ← only `/verify` may write "Verified"
+- **Fingerprint**: `a1b2c3d4e5f6` (from `audit/state.json` — keeps spec ↔ state ↔ verify joined)
 - **Severity / strength**: HIGH · (Strong | Worth exploring | Speculative for arch items)
 - **Location**: `path/to/file.py:120-148`
 - **What's wrong**: one or two sentences, concrete.
@@ -47,6 +49,10 @@ Every finding becomes one item with all of these fields:
 - **Depends on**: other TAGs that must land first (keeps wave ordering honest).
 ```
 
+"Done" is the implementer's claim; "Verified" is `/verify`'s judgment with
+evidence. The gap between the two is exactly where half-done fixes hide — never
+collapse them.
+
 Carry the **tags verbatim** from the report (e.g. `IL-H1`, `SEC-H1`, `PERF-H1`, `DC-H1`, `ARCH-H1`) so the spec and report stay cross-referenceable.
 
 ## Rules
@@ -54,3 +60,11 @@ Carry the **tags verbatim** from the report (e.g. `IL-H1`, `SEC-H1`, `PERF-H1`, 
 - **One item = one revertable change.** If it can't be reverted alone, split it or move it later.
 - **Order by reversibility, not by severity within a wave.** A reversible HIGH can precede an irreversible MED.
 - **Don't restate evidence** — link back to the report tag. The spec is for *doing*, not re-diagnosing.
+
+## `docs/FIX_LOG.md` (the DELETION_LOG for fixes)
+
+Whoever executes a spec item records, per fix: the **tag + fingerprint**, the
+**commit SHA**, the **regression test** added/updated (path + what it asserts),
+and anything intentionally left out of scope. `/verify` reads this log to
+explain removed symbols and to grade FIXED vs PARTIAL. No log entry + no test =
+at best PARTIAL, regardless of how the code looks.
