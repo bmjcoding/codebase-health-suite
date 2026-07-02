@@ -31,7 +31,7 @@ Four detection phases (cheap/deterministic first, then LLM judgment), then safe 
 Identify the language(s) + package manager, the public API surface (exports/`__all__`/`pub`/documented API), entry points (console scripts, `bin`, plugin registrations), and dynamic-dispatch points (registries, `getattr`/reflection, decorators that register). Record these as **DANGER zones** — tools flag them "unused" but they are NOT safe to delete.
 
 ### Phase 1 — Deterministic evidence (run in parallel)
-Run `scripts/run_audit.sh <package_dir>` — it auto-detects the language and runs the matching tool pack (see `references/cross-language-tooling.md`), writing raw output into `audit/`. Treat everything as **candidates**, not verdicts. Python: vulture, ruff (incl. `C901` complexity), deptry, bandit (deadcode/radon optional). TS: knip, ts-prune, depcheck. Rust: cargo udeps, cargo machete, clippy. Go: deadcode, staticcheck.
+Run `scripts/run_audit.sh <package_dir>` — it auto-detects the language and runs the matching tool pack (see `references/cross-language-tooling.md`), writing raw output into `audit/`: tool results, incompleteness markers, **suppressed diagnostics** (`suppressions.txt`), ratchet counts (`counts.env`), git-history signals (WIP commits, churn), and any existing coverage report. Treat everything as **candidates**, not verdicts. Python: vulture, ruff (incl. `C901` complexity), deptry, bandit (deadcode/radon optional). TS: knip, ts-prune, depcheck. Rust: cargo udeps, cargo machete, clippy. Go: deadcode, staticcheck.
 
 ### Phase 2 — Redundancy & deprecation
 Find near-duplicate functions (same logic, different names — common as code accretes). Flag deprecated-but-still-exported symbols (`@deprecated`, `DeprecationWarning`, "legacy"/"use X instead" docs).
@@ -42,26 +42,39 @@ The piece off-the-shelf tools miss. Read `references/incomplete-logic-taxonomy.m
 ### Phase 3.5 — Architecture & strictness (the "feels clean but isn't" layer)
 The phase for skeptics. A codebase can pass strict types + lint with zero dead code and still be **shallow**. Read `references/architecture-and-strictness.md` and apply: the **deletion test** (does removing this concentrate complexity or just move it?), **"the interface is the test surface"** (flag pure functions extracted only for testability where bugs hide in how they're called), **one-adapter-is-hypothetical** seam discipline, and the shallow-module scan. Report shape findings as before/after of the *interface* with **Strong/Worth-exploring/Speculative** strength. Where a confirmed bug has no correct test seam, that absence is itself an architecture finding. (Vocabulary adapted from Matt Pocock's codebase-design skill, MIT.)
 
+### Phase 3.75 — Documented journeys (docs as spec)
+Walking a documented workflow end to end is the strongest incomplete-logic detector there is — half-wired integration is nearly invisible file-by-file and obvious traced entry→outcome. Inventory every journey the docs promise (README quickstart, guides, examples, docstring examples), trace each through the code, execute the safe ones, and diff docs against the actual API surface. The plugin's `journey-walker` agent owns this phase.
+
 ### Phase 4 — Doc & comment hygiene
 Flag docstrings/comments that contradict current code, historical artifacts ("previously...", old-ticket TODOs), commented-out blocks, correction trails. Propose replacements; apply only after review.
 
 ### Phase 5 — Safe action (only after report reviewed)
 Follow `references/safe-deletion-workflow.md`: grade SAFE/CAUTION/DANGER, ensure a green baseline, delete small batches by category (SAFE first), run the full test+build between batches, keep `docs/DELETION_LOG.md`. Public-API symbols go through a deprecation cycle, never a direct delete.
 
+### Phase 6 — Verify closure (the loop)
+Detection without closure verification is half a loop. Findings get stable fingerprints in `audit/state.json`; after fixes land, `/verify` re-judges every finding with evidence — OPEN / PARTIAL / FIXED / REGRESSED / STALE — and runs the debt ratchet (marker/suppression counts must not creep). See `references/audit-state-and-verify.md`. A half-done fix (PARTIAL) is new half-baked code; that verdict is the loop's whole point.
+
+## Completeness discipline
+Severity requirements live in `references/severity-rubric.md` — one scale for every phase and agent. Whoever runs phases 3–4 must report a **coverage ledger** (files examined vs. skipped); the orchestrating command re-dispatches over the remainder until nothing is unexamined or two consecutive rounds find nothing new, and the final report carries a mandatory **Not covered** section. "Clean" and "unread" must never be conflated. When a real-world defect surfaces that an audit missed, apply the miss-to-fixture rule (`references/audit-state-and-verify.md`): plant it in `test-fixtures/` red-first, then fix the detection gap.
+
 ## Output
 `audit/CLEANUP_REPORT.md` (or `HEALTH_REPORT.md` when run via the plugin) with sections: Dead Code, Redundancy/Deprecated, Incomplete Logic, Doc Hygiene, and a prioritized SAFE-first action plan. Cite `file:line` for every finding.
 
 When the end-to-end `/audit` command drives this skill, also produce:
-- `audit/SPEC.md` — the findings turned into an implementation plan. Read `references/spec-format.md`: SAFE-first waves, one revertable change per item, and a mandatory regression-test seam (a missing seam is itself an architecture finding, not an excuse for an untestable patch).
+- `audit/SPEC.md` — the findings turned into an implementation plan. Read `references/spec-format.md`: SAFE-first waves, one revertable change per item, a Status field, and a mandatory regression-test seam (a missing seam is itself an architecture finding, not an excuse for an untestable patch).
+- `audit/state.json` — fingerprinted findings + run history + ratchet counts (`references/audit-state-and-verify.md`).
 - `audit/HEALTH_REPORT.html` — a self-contained visual view via `scripts/render_report.py` (pure stdlib; no pip, no CDN — safe offline). Reading HTML beats reading markdown for human review.
 
 ## Reference files
-- `references/incomplete-logic-taxonomy.md` — the Phase 3 detection catalog (language-agnostic).
+- `references/incomplete-logic-taxonomy.md` — the Phase 3 detection catalog (language-agnostic, per-language example tables).
 - `references/architecture-and-strictness.md` — Phase 3.5 deep-module vocabulary + deletion test + seam discipline (Pocock-adapted, MIT).
 - `references/feedback-loop-diagnosis.md` — turning a suspected bug into a verified, regression-tested fix (Pocock-adapted, MIT).
 - `references/safe-deletion-workflow.md` — Phase 5 grading + DELETION_LOG discipline.
+- `references/audit-state-and-verify.md` — Phase 6: fingerprints, `state.json` schema, status lifecycle, ratchet, miss-to-fixture rule.
+- `references/severity-rubric.md` — the single severity scale + confirmation gates for every agent and phase.
+- `references/loop-safety.md` — the invariants that keep an automated audit loop from ever damaging a codebase.
 - `references/cross-language-tooling.md` — per-language tool packs (Python/TS/Rust/Go) + notes on porting trade-offs.
-- `references/spec-format.md` — the findings→implementation-spec template used by `/audit` to generate `SPEC.md`.
+- `references/spec-format.md` — the findings→implementation-spec template used by `/audit` to generate `SPEC.md`, plus the FIX_LOG discipline.
 
 ## Scripts
 - `scripts/run_audit.sh` — auto-detects language and runs the matching deterministic tool pack.

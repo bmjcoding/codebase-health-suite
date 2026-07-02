@@ -19,7 +19,9 @@ Walk the codebase noting where you experience *friction*, then apply each test a
 5. **Accept deps, return results** — modules constructing their own dependencies inline (hidden coupling, hard to test) or side-effecting where a value-returning shape would do.
 
 ## Output
-Per finding: the **module**, the shape problem (shallow / leaky seam / speculative abstraction / extracted-for-testability / self-constructed deps), the **deletion-test result**, a **before/after of the interface** (not the implementation), severity (HIGH/MED/LOW) and a Pocock-style strength label (**Strong / Worth exploring / Speculative**). Tie every benefit to **locality** and **leverage** and to how **tests** would improve.
+Per finding: the **module**, the shape problem (shallow / leaky seam / speculative abstraction / extracted-for-testability / self-constructed deps), the **deletion-test result**, a **before/after of the interface** (not the implementation), severity (per `references/severity-rubric.md`) and a Pocock-style strength label (**Strong / Worth exploring / Speculative**). Tie every benefit to **locality** and **leverage** and to how **tests** would improve.
+
+End with a **coverage ledger**: modules/packages examined, modules in scope but not examined (with why). The orchestrator uses this to re-dispatch.
 
 ## Connect to bugs
 If the correctness review found a confirmed bug with **no correct test seam** to lock it down, that absence is an architecture finding — the shape is preventing the bug from being caught. Surface it here with the deepening that would create the seam. Do not modify code; report only.

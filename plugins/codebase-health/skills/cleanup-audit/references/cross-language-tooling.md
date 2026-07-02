@@ -12,7 +12,14 @@ The cleanup *methodology* (Phases 0–5) is language-agnostic. Only the Phase 1 
 | Complexity hotspots | ruff `C901` (radon optional) | eslint complexity rules | clippy cognitive-complexity | gocyclo |
 | Security (security-auditor) | bandit, pip-audit, semgrep | npm audit, semgrep, eslint-plugin-security | cargo audit, cargo-geiger | gosec, govulncheck |
 | Secrets | gitleaks / trufflehog | gitleaks / trufflehog | gitleaks | gitleaks |
+| Test coverage (uncovered-branch evidence) | coverage.py (`coverage report -m`) | istanbul/nyc → `lcov.info` | `cargo llvm-cov` | `go test -coverprofile` |
 | Incomplete logic (Phase 3) | **LLM + taxonomy** | **same** | **same** | **same** |
+
+Coverage is the cheapest deterministic incomplete-logic signal there is: a branch
+the test suite never executes is where stubs and fake implementations survive.
+`run_audit.sh` never *runs* the suite (the audit pass is read-only) but ingests an
+existing coverage data file when present — run the suite with coverage before
+auditing to get this evidence.
 
 Notes:
 - **TypeScript** is the best-tooled for cleanup — knip alone covers files, exports, types, deps, and members in one pass (~27M npm downloads/month; used by Vercel, Adobe, Datadog).
