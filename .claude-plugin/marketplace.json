@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "codebase-health-suite",
+  "owner": {
+    "name": "bailey"
+  },
+  "description": "Language-agnostic codebase health plugins: cleanup audits, incomplete-logic detection, security and performance review.",
+  "plugins": [
+    {
+      "name": "codebase-health",
+      "source": "./plugins/codebase-health",
+      "description": "Audit and clean up any large codebase: dead/unused code, redundancy, doc hygiene, partially-implemented logic, plus security and performance review agents. Deterministic tools find evidence; LLM agents make the judgment.",
+      "version": "1.2.0",
+      "author": { "name": "bailey" },
+      "license": "MIT",
+      "category": "code-quality",
+      "keywords": ["cleanup", "dead-code", "refactor", "security", "performance", "audit", "incomplete-logic", "technical-debt"]
+    }
+  ]
+}

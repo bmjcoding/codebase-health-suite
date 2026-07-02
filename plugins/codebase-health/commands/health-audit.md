@@ -1,0 +1,22 @@
+---
+description: Run a full codebase health audit — dead code, redundancy, doc hygiene, incomplete logic, security, and performance — and produce a prioritized report.
+---
+
+# /health-audit
+
+Run a comprehensive, read-only health audit of the current codebase and produce `audit/HEALTH_REPORT.md`. Detection only — never delete or modify code in this command.
+
+## Steps
+
+1. **Detect the stack.** Identify language(s) and package manager from manifests (`pyproject.toml`/`setup.cfg`, `package.json`, `Cargo.toml`, `go.mod`). Load the matching tool pack from the `cleanup-audit` skill's `references/cross-language-tooling.md`.
+2. **Orient.** Map the public API surface, entry points, and dynamic-dispatch points. Record these as DANGER zones (tools will falsely flag them as unused).
+3. **Run the deterministic pass** via the `cleanup-audit` skill (Phase 1) to collect raw evidence into `audit/`.
+4. **Dispatch specialist agents in parallel:**
+   - `dead-code-cleanup` — dead/unused/redundant code + doc hygiene (incl. the deletion test for shallow pass-throughs).
+   - `incomplete-logic-detector` — stubs, placeholders, fake implementations, silent no-ops (HIGH only when confirmed reachable).
+   - `security-auditor` — vulnerabilities, unsafe patterns, secret handling.
+   - `performance-analyzer` — hot paths, complexity, allocation/IO issues.
+   - `architecture-reviewer` — shape: shallow modules, leaky seams, speculative abstractions, extracted-for-testability. This is the strictness layer for codebases that pass lint/types but still feel off.
+5. **Consolidate** all findings into `audit/HEALTH_REPORT.md` with sections per agent, each finding tagged `file:line` · severity (HIGH/MED/LOW) · evidence · suggested fix. Cross-link: where a confirmed bug has no correct test seam, note it in BOTH the correctness and architecture sections. End with a prioritized, SAFE-first action plan. For confirmed HIGH correctness bugs, recommend running `/diagnose-bug` to verify + lock down with a regression test before fixing.
+
+Scope can be narrowed: if the user names a subdir or `--focus <area>`, audit only that.

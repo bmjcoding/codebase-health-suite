@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "codebase-health",
+  "version": "1.2.0",
+  "description": "Audit and clean up any large codebase: dead/unused code, redundancy, doc hygiene, partially-implemented logic, plus security and performance review. Deterministic tools find evidence; LLM agents make the judgment. Language-agnostic methodology with per-language tool packs (Python, TS, Rust, Go).",
+  "author": { "name": "bailey" },
+  "license": "MIT",
+  "keywords": ["cleanup", "dead-code", "refactor", "security", "performance", "audit", "incomplete-logic", "technical-debt"]
+}
