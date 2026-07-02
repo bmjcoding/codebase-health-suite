@@ -82,9 +82,11 @@ intentional. Findings that fail verification are downgraded to MED
 needs-verification, per `references/severity-rubric.md` — never silently dropped.
 
 ### 8. Consolidate → `audit/HEALTH_REPORT.md` + `audit/state.json`
-- Compute each finding's **fingerprint** (`references/audit-state-and-verify.md`)
-  and **dedup on it**: two agents flagging the same category:path:symbol become
-  ONE finding with both lenses in evidence.
+- Compute each finding's **fingerprint** (`references/audit-state-and-verify.md`:
+  path + symbol + defect slug; category is metadata) and **dedup**: two agents
+  flagging the same defect on the same symbol become ONE finding — category by
+  the reference's precedence rule, other lenses kept in evidence. Distinct
+  defects on one symbol keep distinct slugs and stay separate findings.
 - One section per agent; each finding: `file:line` · severity (per
   `references/severity-rubric.md` — one scale, no per-agent inventions) ·
   evidence · suggested fix.
@@ -92,11 +94,15 @@ needs-verification, per `references/severity-rubric.md` — never silently dropp
 - **Not covered** section (mandatory, even if "none").
 - **Cross-link** correctness ↔ architecture: a confirmed bug with no correct test
   seam appears in BOTH sections.
-- Write/update `audit/state.json`: run entry (git SHA, counts from `counts.env`,
-  severity tallies), every finding keyed by fingerprint with status OPEN (carry
-  forward prior statuses — a finding previously FIXED that reappears becomes
-  REGRESSED; respect WONTFIX). Corrupt/missing prior state → say so, treat as
-  first run.
+- Write/update `audit/state.json`: run entry (`kind: "audit"`, git SHA, target,
+  counts from `counts.env`, severity tallies), every finding keyed by
+  fingerprint with status OPEN (carry forward prior statuses — a finding
+  previously FIXED that reappears becomes REGRESSED; respect WONTFIX). A
+  previously-OPEN finding this run did NOT re-detect stays OPEN with
+  `last_seen` unchanged and is listed in the report under "open findings not
+  re-confirmed this run" — `/audit` never closes findings; only `/verify` (with
+  evidence) or a human does. Corrupt/missing prior state → say so, treat as
+  first run. Include `audit/excluded_dirs.txt` contents in Not covered.
 
 ### 9. Derive → `audit/SPEC.md`
 Per `references/spec-format.md`: SAFE-first waves, one revertable change per item,
@@ -105,7 +111,7 @@ For confirmed HIGH correctness bugs, point the item at `/diagnose-bug`.
 
 ### 10. Render → `audit/HEALTH_REPORT.html`
 ```bash
-python "$CLAUDE_PLUGIN_ROOT/skills/cleanup-audit/scripts/render_report.py" \
+python3 "$CLAUDE_PLUGIN_ROOT/skills/cleanup-audit/scripts/render_report.py" \
   audit/HEALTH_REPORT.md -o audit/HEALTH_REPORT.html --title "Codebase Health Report"
 ```
 Optionally also render `SPEC.md`. Skip under `--no-html`.

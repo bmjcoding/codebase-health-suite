@@ -9,7 +9,9 @@
 #
 # Tools auto-skip if not installed (install hint printed). See
 # references/cross-language-tooling.md for the full per-language pack.
-# Safety: this script only READS the target; the only writes are under audit/.
+# Safety: the only writes this script makes are under audit/ — with one
+# documented exception: the Rust pack runs `cargo build`/`cargo clippy`, which
+# write target/ and execute build.rs. Skip the Rust pack if that matters.
 set -uo pipefail
 
 TARGET="${1:-.}"
@@ -23,6 +25,22 @@ echo "==> Cleanup audit — target: $TARGET  output: $OUT/"
 EXCLUDE_DIRS=(node_modules .venv venv vendor dist build target .git .tox .mypy_cache __pycache__ "$OUT")
 GREP_EXCLUDES=()
 for d in "${EXCLUDE_DIRS[@]}"; do GREP_EXCLUDES+=(--exclude-dir="$d"); done
+
+# --exclude-dir matches directory BASENAMES anywhere in the tree, so a real
+# source package named audit/, build/, target/ or vendor/ would be silently
+# skipped. Never truncate silently (loop-safety invariant 6): record which
+# excluded names actually exist under TARGET so the orchestrator can put them
+# in the report's Not-covered section and a human can narrow TARGET or rename.
+: > "$OUT/excluded_dirs.txt"
+for d in "${EXCLUDE_DIRS[@]}"; do
+  # the tool's own output dir at the top level is expected, not a coverage gap
+  find "$TARGET" -type d -name "$d" 2>/dev/null | grep -vE "^(\./)?${OUT}/?$" >> "$OUT/excluded_dirs.txt" || true
+done
+if [ -s "$OUT/excluded_dirs.txt" ]; then
+  echo "==> NOTE: these directories are excluded from grep evidence (see $OUT/excluded_dirs.txt):"
+  sed 's/^/      /' "$OUT/excluded_dirs.txt"
+  echo "      If any of these are real source, they are NOT COVERED by this pass."
+fi
 
 have() { command -v "$1" >/dev/null 2>&1; }
 miss() { echo "    [skip] $1 not installed — $2"; }
@@ -59,13 +77,16 @@ if [[ "$detected" == *python* ]]; then
   have vulture  && { echo "-> vulture";  vulture "$TARGET" --min-confidence 60 > "$OUT/py_vulture.txt"  2>&1 || true; } || miss vulture  "pip install vulture"
   # ruff: F covers unused imports/locals/redefs; C901 = McCabe complexity (replaces radon, no extra dep).
   have ruff     && { echo "-> ruff (F + C901 complexity)"; ruff check "$TARGET" --select F,C901 --output-format concise > "$OUT/py_ruff.txt" 2>&1 || true; } || miss ruff "pip install ruff"
-  have deptry   && { echo "-> deptry";   deptry .                               > "$OUT/py_deptry.txt"   2>&1 || true; } || miss deptry   "pip install deptry"
+  have deptry   && { echo "-> deptry";   deptry "$TARGET"                       > "$OUT/py_deptry.txt"   2>&1 || true; } || miss deptry   "pip install deptry"
   have bandit   && { echo "-> bandit";   bandit -r "$TARGET" -q                 > "$OUT/py_bandit.txt"   2>&1 || true; } || miss bandit   "pip install bandit"
   # Coverage ingestion (DY1): never RUN the suite here (read-only pass) — but if a
   # coverage data file already exists, render it. Uncovered public-API branches are
   # the cheapest incomplete-logic signal there is.
-  if [ -e .coverage ] || [ -e "$TARGET/.coverage" ] || [ -e coverage.xml ]; then
-    have coverage && { echo "-> coverage report (existing data)"; coverage report -m > "$OUT/py_coverage.txt" 2>&1 || true; }
+  COV_DATA=""
+  [ -e .coverage ] && COV_DATA=".coverage"
+  [ -z "$COV_DATA" ] && [ -e "$TARGET/.coverage" ] && COV_DATA="$TARGET/.coverage"
+  if [ -n "$COV_DATA" ]; then
+    have coverage && { echo "-> coverage report (existing data: $COV_DATA)"; coverage report -m --data-file="$COV_DATA" > "$OUT/py_coverage.txt" 2>&1 || true; }
   else
     echo "    [note] no coverage data found — run the test suite with coverage before the audit for uncovered-branch evidence"
   fi
@@ -95,6 +116,7 @@ if [[ "$detected" == *rust* ]]; then
     miss "cargo-udeps" "cargo install cargo-udeps (nightly)"
   fi
   have cargo && { echo "-> clippy"; cargo clippy 2> "$OUT/rust_clippy.txt" || true; }
+  [ -e lcov.info ] && { echo "-> coverage (existing lcov)"; cp lcov.info "$OUT/rust_lcov.info"; }
 fi
 
 # ---------------- Go ----------------
@@ -103,6 +125,9 @@ if [[ "$detected" == *go* ]]; then
   have deadcode    && { echo "-> deadcode";    deadcode ./...    > "$OUT/go_deadcode.txt"    2>&1 || true; } || miss deadcode    "go install golang.org/x/tools/cmd/deadcode@latest"
   have staticcheck && { echo "-> staticcheck"; staticcheck ./... > "$OUT/go_staticcheck.txt" 2>&1 || true; } || miss staticcheck "go install honnef.co/go/tools/cmd/staticcheck@latest"
   have go          && { echo "-> go vet";      go vet ./...      > "$OUT/go_vet.txt"         2>&1 || true; }
+  for prof in coverage.out cover.out; do
+    [ -e "$prof" ] && { echo "-> coverage (existing profile: $prof)"; cp "$prof" "$OUT/go_coverage.out"; break; }
+  done
 fi
 
 # ---------------- Cross-language: markers, suppressions, secrets, history ----------------

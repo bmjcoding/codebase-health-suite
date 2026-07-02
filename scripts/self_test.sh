@@ -42,10 +42,18 @@ assert_grep "$M" "TBD: batch size"         "A5: TBD caught"
 assert_grep "$M" "PLACEHOLDER until"       "A6: PLACEHOLDER caught"
 assert_grep "$M" "NotImplementedError"     "A7: NotImplementedError caught"
 assert_not_grep "$M" "node_modules"        "X1: vendored node_modules excluded from markers"
+# N2 precision: word boundaries — innocent identifiers must not match
+assert_not_grep "$M" "ui\.py"              "N2: on_swipe/HACKATHON/stubborn/XXXL/placeholder_text NOT flagged (word boundaries)"
 [ -f "$S" ] && ok "suppressions.txt written" || fail "suppressions.txt written"
-assert_grep "$S" "nosec"                   "G1: #nosec suppression caught"
+# G1 must match the PLANT in auth.py itself, not the answer key (which lives outside planted/)
+assert_grep "$S" "auth\.py:.*nosec"        "G1: '# nosec' (with space) caught at its plant in auth.py"
 assert_grep "$S" "noqa"                    "G2: noqa suppression caught"
+assert_grep "$S" "mypy: ignore-errors"     "G3: file-level mypy suppression caught"
+assert_grep "$S" "@ts-nocheck"             "G4: file-level @ts-nocheck caught"
 [ -f "$WORK/planted/audit/counts.env" ] && ok "counts.env written (ratchet input)" || fail "counts.env written (ratchet input)"
+# answer-key isolation: the manifest must not be inside the scanned tree
+[ ! -e "$WORK/planted/EXPECTED_FINDINGS.yaml" ] && ok "answer key lives outside the scanned tree" || fail "answer key lives outside the scanned tree"
+assert_grep "$WORK/planted/audit/excluded_dirs.txt" "node_modules" "excluded dirs recorded for Not-covered (no silent truncation)"
 
 echo "== 2. no self-poisoning: second run over same tree, counts stable =="
 c1=$(grep marker_count "$WORK/planted/audit/counts.env" | cut -d= -f2)
@@ -93,11 +101,47 @@ if [ "$rc" -eq 0 ] && echo "$out" | grep -q "TODO: finish this"; then ok "new ma
 if echo "$out" | grep -q "type: ignore"; then ok "new suppression flagged"; else fail "new suppression flagged"; fi
 bash "$SKILL_SCRIPTS/check_new_debt.sh" --strict >/dev/null 2>&1; rc=$?
 if [ "$rc" -eq 1 ]; then ok "--strict exits 1 on new debt (CI gate)"; else fail "--strict exits 1 on new debt [rc=$rc]"; fi
+# hook mode on a TRACKED file: emits hookSpecificOutput JSON (the only channel Claude sees)
 echo '{"tool_input":{"file_path":"new.py"}}' | bash "$SKILL_SCRIPTS/check_new_debt.sh" --hook > hookout.txt 2>&1; rc=$?
-if [ "$rc" -eq 0 ] && grep -q "TODO" hookout.txt; then ok "hook mode: edited file's new debt flagged, exit 0"; else fail "hook mode: edited file's new debt flagged [rc=$rc]"; fi
+if [ "$rc" -eq 0 ] && grep -q '"hookSpecificOutput"' hookout.txt && grep -q "TODO" hookout.txt; then ok "hook mode (tracked file): additionalContext JSON with the debt"; else fail "hook mode (tracked file): additionalContext JSON [rc=$rc]"; fi
+python3 -c "import json,sys; json.load(open('hookout.txt'))" 2>/dev/null && ok "hook output is valid JSON" || fail "hook output is valid JSON"
+# hook mode on an UNTRACKED file (the common 'Claude wrote a new file' case — no diff exists)
+printf '# FIXME: brand new debt\n' > untracked.py
+echo '{"tool_input":{"file_path":"untracked.py"}}' | bash "$SKILL_SCRIPTS/check_new_debt.sh" --hook > hookout2.txt 2>&1; rc=$?
+if [ "$rc" -eq 0 ] && grep -q "FIXME" hookout2.txt; then ok "hook mode (untracked file): whole-file scan catches new-file debt"; else fail "hook mode (untracked file) [rc=$rc]"; fi
+rm untracked.py
+# unresolvable base ref must never look like a clean pass
+bash "$SKILL_SCRIPTS/check_new_debt.sh" --strict no-such-ref > badref.txt 2>&1; rc=$?
+if [ "$rc" -eq 1 ] && grep -q "cannot resolve" badref.txt; then ok "unresolvable BASE: loud + exit 1 under --strict (no silent pass)"; else fail "unresolvable BASE under --strict [rc=$rc]"; fi
 git -c user.email=t@t -c user.name=t commit -qm add
 out=$(bash "$SKILL_SCRIPTS/check_new_debt.sh" 2>&1); rc=$?
 if [ "$rc" -eq 0 ] && [ -z "$out" ]; then ok "no diff → silent, exit 0"; else fail "no diff → silent, exit 0 [rc=$rc out=$out]"; fi
+
+echo "== 6. table rendering: backtick pipes, trailing prose, overflow =="
+cat > "$WORK/table.md" <<'EOF'
+# T
+| Tag | Status | Evidence |
+| --- | --- | --- |
+| IL-H1 | OPEN | uses `a | b` pipe in code |
+Coverage: 10 of 12 files | 2 skipped.
+EOF
+python3 "$SKILL_SCRIPTS/render_report.py" "$WORK/table.md" -o "$WORK/table.html" >/dev/null 2>&1
+assert_grep "$WORK/table.html" 'uses <code>a \| b</code> pipe in code' "backtick-pipe cell kept intact (no truncation)"
+assert_grep "$WORK/table.html" '<p>Coverage: 10 of 12 files \| 2 skipped.</p>' "single-pipe prose after table stays prose"
+assert_grep "$WORK/table.html" '<td><span class="pill high">OPEN</span></td>' "verify-status pill rendered"
+
+echo "== 7. knip JSON kept clean of stderr (PATH shim) =="
+mkdir -p "$WORK/nodeproj/bin" && cd "$WORK/nodeproj"
+echo '{}' > package.json
+cat > bin/knip <<'SHIM'
+#!/usr/bin/env bash
+echo "a knip warning" >&2
+echo '{"files":[],"issues":[]}'
+SHIM
+chmod +x bin/knip
+PATH="$WORK/nodeproj/bin:$PATH" bash "$SKILL_SCRIPTS/run_audit.sh" . > "$WORK/knip.log" 2>&1
+python3 -c "import json; json.load(open('audit/ts_knip.json'))" 2>/dev/null && ok "ts_knip.json is pure JSON" || fail "ts_knip.json is pure JSON"
+grep -q "a knip warning" audit/ts_knip.err && ok "knip stderr captured in sidecar .err" || fail "knip stderr captured in sidecar .err"
 
 echo
 echo "== self-test: $PASS passed, $FAIL failed =="

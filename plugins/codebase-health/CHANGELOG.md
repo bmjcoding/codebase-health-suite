@@ -54,6 +54,25 @@ acceptance criteria: `docs/GAPS_SPEC.md`.
   real-world escape is planted red before its detection fix lands.
 - Spec items now carry `Status` + fingerprint; new `docs/FIX_LOG.md` discipline
   mirrors `DELETION_LOG.md` for fixes.
+- **Hardened by adversarial review before release.** Three independent
+  author-blind agents audited the redesign; everything they found was fixed with
+  a red-first regression fixture (self-test: 25 → 38 assertions). Highlights:
+  the prevention hook now emits `hookSpecificOutput.additionalContext` JSON
+  (plain stdout never reaches the model) and scans untracked files whole (a
+  brand-new file has no diff); an unresolvable base ref is loud and fails
+  `--strict` instead of silently passing; marker regexes are word-boundary
+  anchored (on_swipe/HACKATHON/XXXL/stubborn no longer count as debt) with
+  precision fixtures; the answer-key manifest moved out of the scanned corpus
+  (assertions were passing off the manifest, not the plants); fingerprints are
+  `path:symbol:slug` with category as metadata (five markers on one function are
+  five findings, not one; cross-agent dedup actually works); the ratchet only
+  compares same-target runs against the last audit baseline; FIXED-via-removal
+  requires a FIX_LOG/DELETION_LOG entry naming the finding (a bare deletion
+  commit is STALE, not FIXED); findings a re-audit fails to re-detect stay OPEN;
+  renderer table cells keep `a | b` code spans intact and single-pipe prose
+  stays prose; excluded-dir collisions (a real `audit/`/`build/` source dir) are
+  recorded for Not-covered instead of vanishing. Full register:
+  `docs/GAPS_SPEC.md` → Closure status.
 
 ## 1.2.0
 - **One command, end to end: `/audit`.** Detects the stack, runs the deterministic pass, dispatches all five agents in parallel, and produces three artifacts:

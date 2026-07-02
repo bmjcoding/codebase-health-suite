@@ -14,7 +14,7 @@ For every finding emit: `file:line` · category · severity (per `severity-rubri
 
 ## Category A — Explicit incompleteness markers
 Easy to grep, but you must judge whether each is genuinely unfinished vs. an intentional extension point.
-- `TODO`, `FIXME`, `XXX`, `HACK`, `STUB`, "fix later", "implement later", "for now".
+- `TODO`, `FIXME`, `XXX`, `HACK`, `STUB`, `WIP`, `TBD`, `PLACEHOLDER`, `@todo`, "fix later", "implement later", "for now", "stopgap", "temporary hack/fix/workaround". (The grep in `scripts/debt_patterns.sh` mirrors this list exactly — change them together.)
 - `raise NotImplementedError` in a non-abstract method (abstract base methods are fine; concrete classes raising it are red flags).
 - `pass` as the entire body of a function that is named/typed as if it does something.
 - `...` (Ellipsis) as a body outside of stubs/`.pyi` files or `Protocol`/`abstractmethod`.
@@ -81,6 +81,8 @@ code, translate:
 | Placeholder value (B) | `return {"id": 1}` literal | `return { id: 1 }` literal | `Default::default()` where real data implied | zero-value struct where real data implied |
 | Missing case (D) | `if/elif` without `else: raise` | `switch` without `default` throw / non-exhaustive union | `match` with catch-all `_ => {}` arm doing nothing | `switch` without `default` |
 | Half-async (D) | `async def` that never awaits | `async` that never awaits | `async fn` returning ready futures only | goroutine that never signals its WaitGroup/channel |
+| Silent no-op (C) | `save_*` that never writes | handler registered with empty body / `noop` | side-effect fn whose body only constructs and drops | method that logs "saving..." and returns |
+| Doc contradiction (F) | docstring promises behavior body lacks | JSDoc/TSDoc drift from implementation | `///` doc comment vs body drift | godoc comment vs body drift |
 | Unregistered path (E) | missing from `__all__`/registry | missing from barrel export / router table | not wired into the dispatch `match` / inventory | not registered in `init()` / route table |
 
 Rust and Go compilers catch some C/D instances at build time — do not re-report

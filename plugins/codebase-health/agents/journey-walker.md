@@ -37,8 +37,8 @@ invisible file-by-file and obvious the moment you trace entry → outcome.
 Per journey: name · source (`README.md:12`, `docs/quickstart.md`) · steps traced ·
 **executed or traced-only** · verdict (WORKS / BROKEN / DEGRADED / UNDOCUMENTED-BEHAVIOR)
 · for non-WORKS, the exact step that fails with `file:line` and category
-(per the severity rubric in `references/severity-rubric.md` — a broken documented
-quickstart is HIGH by default: every new consumer hits it).
+(per the `cleanup-audit` skill's `references/severity-rubric.md` — a broken
+documented quickstart is HIGH by default: every new consumer hits it).
 
 Also emit the standard **coverage ledger** (see `/audit`): journeys inventoried,
 journeys walked, journeys skipped and why. Report only — never fix, never edit

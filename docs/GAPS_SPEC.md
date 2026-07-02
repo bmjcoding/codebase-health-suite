@@ -57,7 +57,7 @@ no journey dimension, no prevention between audits.
 
 | ID | Gap | Acceptance criterion |
 |---|---|---|
-| DT1 | Marker grep misses taxonomy's own markers | grep is case-insensitive and covers TODO/FIXME/XXX/HACK/STUB/WIP/TBD/PLACEHOLDER/@todo/"for now"/"fix later"/"implement later"/temporary/stopgap/unimplemented — fixture-verified |
+| DT1 | Marker grep misses taxonomy's own markers | grep is case-insensitive, word-boundary anchored, and covers TODO/FIXME/XXX/HACK/STUB/WIP/TBD/PLACEHOLDER/@todo/"for now"/"fix later"/"implement later"/"temporary hack·fix·workaround·solution·implementation"/stopgap/unimplemented — fixture-verified. (Bare "temporary" is deliberately excluded: "temporary file/directory" makes it precision-hostile; the phrase forms cover the debt sense.) |
 | DT2 | No path exclusions; audit/ self-poisoning on run 2 | node_modules/.venv/vendor/dist/build/.git/audit excluded — fixture-verified |
 | DT3 | Suppressions invisible | `run_audit.sh` scans noqa / type: ignore / ts-ignore / ts-expect-error / eslint-disable / allow(...) / #nosec / nolint → `audit/suppressions.txt` — fixture-verified |
 | DT4 | Taxonomy Python-only; no suppression category | Category G (suppressed diagnostics) + TS/Rust/Go example rows for categories A–F |
@@ -86,3 +86,32 @@ no journey dimension, no prevention between audits.
 | MV2 | Deterministic layer untested | `scripts/self_test.sh` runs run_audit.sh + render_report.py against fixtures; asserts marker/suppression recall, exclusion behavior, monorepo detection, renderer pills; exits non-zero on any miss |
 | MV3 | Misses recur | Documented rule: every real-world miss is planted into the corpus (red) before the gap is fixed (green) |
 | MV4 | Self-review grades itself | This spec is verified by independent author-blind review, evidence per ID, before 1.3.0 is tagged |
+
+## Closure status (written from verification evidence only)
+
+**Round 1 (2026-07-02):** three independent author-blind agents (closure auditor,
+adversarial new-gap hunter, consistency checker) reviewed the implementation.
+Closure verdicts: 26 VERIFIED, 8 PARTIAL (LC4, DY1, DT1, DT4, MX2, MX8, MV1, MV4),
+0 MISSING. The adversarial pass additionally found 9 loop-affecting defects the
+acceptance criteria hadn't anticipated — most seriously: an inert prevention hook
+(stdout invisible to the model; untracked files unscanned), vacuous self-test
+passes (the answer-key manifest lived inside the scanned tree), missing word
+boundaries making ratchet counts noise, fingerprint collisions (5 same-category
+markers on one symbol = 1 fingerprint), scope-mismatched ratchet comparisons, and
+`/verify` rounding removals up to FIXED off bare git-log hits.
+
+**Round 2 (same day):** all 8 PARTIALs and all adversarial findings addressed;
+self-test grew 25 → 38 assertions, each regression planted red-first per the
+miss-to-fixture rule (hook JSON + untracked-file scan, unresolvable-BASE
+loudness, word-boundary precision fixtures, answer-key isolation, knip-stderr
+shim test, backtick-pipe table cells, `# nosec` spacing). Design docs updated:
+fingerprint = path:symbol:slug with category as metadata + precedence dedup,
+same-target audit-baseline ratchet, FIXED-via-removal requires a FIX_LOG entry,
+un-redetected findings stay OPEN. Verified by a fresh author-blind re-check
+before tagging (see CHANGELOG 1.3.0).
+
+Accepted residual risks (explicit WONTFIXes): bare "temporary" excluded from the
+marker grep (precision); `--exclude-dir` basename semantics retained but made
+loud via `audit/excluded_dirs.txt` → Not-covered; Rust pack builds the crate
+(documented exception to read-only); agent-level detection quality is evaluated
+against the blind corpus, not guaranteed by prompts.

@@ -3,7 +3,7 @@ name: cleanup-audit
 description: "Audit and clean up any large codebase: find dead/unused code, deprecated and redundant functions, messy historical comments and docstrings, AND partially-implemented logic (stubs, placeholders, fake implementations, silent no-ops). Use when cleaning up a codebase, finding unused/deprecated code, detecting incomplete logic, reducing redundancy, or safely deleting dead code. Language-agnostic methodology with per-language tool packs (Python, TypeScript, Rust, Go). Pairs deterministic tools with LLM judgment for what tools cannot catch."
 license: MIT
 metadata:
-  version: '1.0'
+  version: '1.3'
 ---
 
 # Cleanup Audit
@@ -78,7 +78,9 @@ When the end-to-end `/audit` command drives this skill, also produce:
 
 ## Scripts
 - `scripts/run_audit.sh` — auto-detects language and runs the matching deterministic tool pack.
-- `scripts/render_report.py` — renders a report markdown into a self-contained, offline-safe HTML view (`python render_report.py audit/HEALTH_REPORT.md -o audit/HEALTH_REPORT.html`).
+- `scripts/render_report.py` — renders a report markdown into a self-contained, offline-safe HTML view (`python3 render_report.py audit/HEALTH_REPORT.md -o audit/HEALTH_REPORT.html`).
+- `scripts/check_new_debt.sh` — prevention ratchet: flags newly introduced markers/suppressions in changed lines (hook + CI modes).
+- `scripts/debt_patterns.sh` — the single source of truth for marker/suppression regexes (sourced by both scripts above).
 
 ## Extending to a new language
 Add the deterministic tool pack to `references/cross-language-tooling.md` and a detection branch in `scripts/run_audit.sh`. Phases 3–5 (incomplete logic, doc hygiene, safe deletion) are prompt-driven and need no changes — they work the same in every language.

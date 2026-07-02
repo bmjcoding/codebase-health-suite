@@ -7,33 +7,48 @@ evidence instead of trusting that findings were "addressed."
 ## Finding fingerprints (stable identity across runs)
 
 ```
-fingerprint = first 12 hex of sha1("<category>:<path>:<symbol>")
+fingerprint = first 12 hex of sha1("<path>:<symbol>:<slug>")
 ```
 
-- `category` — the taxonomy/agent category, e.g. `incomplete-logic/B`, `security/injection`, `dead-code`, `performance/n+1`, `architecture/shallow`, `journey/broken-workflow`.
 - `path` — file path relative to the repo root.
 - `symbol` — the enclosing function/class/method name; use `<module>` for file-level findings.
+- `slug` — a short kebab-case descriptor of the *defect kind*, derived from what
+  is wrong, not from prose: `fake-validator`, `swallowed-error`,
+  `todo-retry-path`, `missing-case-service`, `o-n2-scan`. The slug is chosen at
+  first detection, stored in state, and **reused verbatim** on later runs —
+  match an existing finding by path+symbol+defect before minting a new slug.
+  The slug exists because one symbol can carry several distinct defects (five
+  different markers in one function must be five findings, not one blob).
 
-**No line numbers** — they drift on every unrelated edit. If a symbol is renamed,
-the old fingerprint goes STALE and a new one opens; that is correct behavior
-(a rename is a change worth re-judging), not a bug.
+**Category is metadata, not identity.** The same defect seen through two lenses
+(a fake validator is both `incomplete-logic/B` and `security/authn`) must not
+produce two findings. Dedup rule: same path+symbol and the same underlying
+defect → ONE finding; its `category` is picked by precedence
+**security > incomplete-logic > performance > dead-code > architecture > journey**,
+and every other lens goes in `lenses` + evidence. Genuinely different defects on
+the same symbol keep different slugs and stay separate.
 
-Fingerprints are also the **dedup key**: when two agents flag the same
-category:path:symbol (e.g. a fake validator found by both incomplete-logic and
-security), consolidate to ONE finding that lists both lenses in its evidence.
-Near-duplicates with different categories stay separate but cross-link.
+**No line numbers** — they drift on every unrelated edit.
+
+**Renames and moves are not closures.** When a symbol or file disappears,
+`/verify` must first look for it elsewhere (`git log --follow -- <path>`, grep
+for the symbol name) and re-judge the defect at the new location. If found, the
+finding's `path`/`symbol` are updated, the fingerprint is recomputed, and the
+old fingerprint is kept in an `aliases` list — history survives the move. Only
+a symbol that is genuinely gone proceeds to the removed-symbol rules below.
 
 ## `audit/state.json` (written by `/audit`, updated by `/verify`)
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "runs": [
     {
       "run": 1,
+      "kind": "audit",
       "date": "2026-07-02",
       "git_sha": "abc1234",
-      "target": ".",
+      "target": "src/",
       "marker_count": 214,
       "suppression_count": 37,
       "findings_by_severity": {"CRITICAL": 0, "HIGH": 6, "MED": 18, "LOW": 22}
@@ -42,9 +57,12 @@ Near-duplicates with different categories stay separate but cross-link.
   "findings": {
     "a1b2c3d4e5f6": {
       "tag": "IL-H1",
+      "slug": "fake-validator",
       "category": "incomplete-logic/B",
+      "lenses": ["security/authn"],
       "path": "src/sdk/auth.py",
       "symbol": "validate_api_key",
+      "aliases": [],
       "severity": "HIGH",
       "title": "validator accepts any non-empty string",
       "status": "OPEN",
@@ -60,11 +78,23 @@ Near-duplicates with different categories stay separate but cross-link.
 
 - `marker_count` / `suppression_count` come from `audit/counts.env` (written by
   `run_audit.sh`) — deterministic, not model-estimated.
+- `kind` is `audit` or `verify`; `target` is the scope the counts were computed
+  over. Both matter for the ratchet (below).
 - `verified_by` is set **only by `/verify`**, never at detection time, and must
   point at evidence: a test path that goes red without the fix, or `file:line`
   showing the corrected code plus the commit that fixed it.
 - `not_covered` mirrors the report's Not-Covered section (see coverage ledger in
-  `/audit`).
+  `/audit`) — including any real source directories skipped because their names
+  collide with the exclusion list (`audit/excluded_dirs.txt`).
+
+### Findings a re-audit does not re-detect
+
+Agent runs vary; a previously-OPEN finding that a new `/audit` fails to
+rediscover is **not** thereby closed. It stays OPEN with `last_seen` unchanged,
+and the new report lists it under "open findings not re-confirmed this run" so
+a human sees the discrepancy. Only `/verify` (with evidence) or a human
+(WONTFIX) moves a finding out of OPEN. `/audit` may only add findings, re-open
+REGRESSED ones, and bump `last_seen`.
 
 ### Corrupt or missing state — degrade, never act
 
@@ -81,25 +111,37 @@ A wrong loop must fail toward *reporting less*, not toward *doing more*.
 | PARTIAL | Symbol changed but the defect is only half-addressed, or fixed without a regression test | `/verify` |
 | FIXED | Defect gone AND regression evidence exists (`verified_by` set) | `/verify` |
 | REGRESSED | Previously FIXED, defect present again | `/verify` |
-| STALE | Symbol no longer exists; removal not explained by FIX_LOG/DELETION_LOG — needs human | `/verify` |
-| WONTFIX | Human explicitly declined; carries a reason; never re-reported except on request | human via `/verify` |
+| STALE | Symbol genuinely gone (rename/move already ruled out) with no FIX_LOG/DELETION_LOG entry naming this finding — needs human | `/verify` |
+| WONTFIX | Human explicitly declined; carries a reason; never re-reported except on request | human via `/verify --wontfix <tag> --reason "..."` |
 
 **PARTIAL is the most important verdict.** A half-done fix is new half-baked code —
 exactly the debt class this plugin exists to catch. `/verify` must never round
 PARTIAL up to FIXED for want of a test.
 
+**Removed symbols never round up to FIXED on a bare `git log` hit.** Every
+deletion has *some* commit; "removed in abc123" explains nothing about whether
+the defect's behavior was replaced or lost. FIXED-via-removal requires a
+`FIX_LOG.md`/`DELETION_LOG.md` entry that names this finding's tag or
+fingerprint. Anything less is STALE, and STALE means a human looks.
+
 ## The ratchet
 
-Each run appends to `runs[]`. `/verify` (and the prevention hook) compare the
-newest deterministic counts against the previous run:
+Counts are only comparable when they were computed over the same scope.
+The ratchet therefore compares the fresh counts against **the most recent run
+with the same `target`** (preferring the last `kind: "audit"` run as the
+baseline, so repeated `/verify` runs don't creep the baseline forward and mask
+drift since the last audit). No same-target prior run → say "no comparable
+baseline" — never compare across targets.
 
-- `marker_count` or `suppression_count` **increased** → report as a regression
-  with the diff of newly-introduced lines (from `audit/markers.txt` /
-  `suppressions.txt`).
-- Severity counts trending up across runs → surface the trend line in the report.
+- `marker_count` or `suppression_count` **increased** vs baseline → report as a
+  regression with the newly-introduced lines (diff of `audit/markers.txt` /
+  `suppressions.txt` against the baseline's).
+- Severity counts trending up across audits → surface the trend line.
 
-The ratchet **reports**; it never blocks or mutates. Enforcement (e.g. failing CI)
-is the repo owner's choice to wire on top.
+The ratchet **reports**; it never blocks or mutates. Enforcement (e.g. failing
+CI via `check_new_debt.sh --strict`) is the repo owner's choice to wire on top.
+(The prevention hook is a separate, diff-based early warning — it does not read
+`state.json`.)
 
 ## The miss-to-fixture rule (how the loop converges)
 

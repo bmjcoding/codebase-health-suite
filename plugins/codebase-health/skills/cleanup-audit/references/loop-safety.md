@@ -11,11 +11,14 @@ this list first — a violation is a release blocker, not a style issue.
    `/architecture`, `/verify`, and all six agents write only under `audit/`.
    Probes (test runs, timing harnesses, executed examples) must be read-only with
    respect to the repo; any throwaway files an agent creates, it deletes. Agents
-   never touch files they didn't create.
-2. **The only mutating path is explicit and human-gated.** `/dead-code` removal
-   and spec execution happen only on explicit user request, from a green
-   baseline, in small revertable batches, with tests between batches and a log
-   (`DELETION_LOG.md` / `FIX_LOG.md`). One batch = one revert.
+   never touch files they didn't create. (One documented exception: the Rust
+   tool pack runs `cargo build`/`clippy`, which write `target/` and execute
+   `build.rs` — skip the Rust pack where that matters.)
+2. **The only mutating paths are explicit and human-gated.** `/dead-code`
+   removal, `/diagnose-bug`'s fix phase, and spec execution happen only on
+   explicit user request, from a green baseline, in small revertable batches,
+   with tests between batches and a log (`DELETION_LOG.md` / `FIX_LOG.md`).
+   One batch = one revert.
 3. **Hooks warn; they never block or fix.** `check_new_debt.sh` reports newly
    introduced debt and exits 0. Blocking (`--strict`) exists only as an opt-in
    CI gate wired by the repo owner — the plugin never installs it for you.

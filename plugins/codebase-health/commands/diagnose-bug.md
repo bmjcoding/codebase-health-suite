@@ -16,4 +16,4 @@ Follow `cleanup-audit` skill → `references/feedback-loop-diagnosis.md` (adapte
 5. **Fix + regression test** at a correct seam. If no correct seam exists, that absence IS the finding — route to the `architecture-reviewer` agent.
 6. **Cleanup + post-mortem** — remove tagged logs, record the winning hypothesis, ask "what would have prevented this?"; hand architectural causes to `architecture-reviewer` after the fix.
 
-Use for the audit's correctness findings (e.g. `asyncio.run()` from a running loop, unimplemented classification paths) to confirm each is real and reachable before grading HIGH, and to ship it with a test that goes red without the fix.
+Use for the audit's correctness findings (e.g. `asyncio.run()` from a running loop, unimplemented classification paths) to confirm each is real and reachable before grading HIGH (per the skill's `references/severity-rubric.md`), and to ship it with a test that goes red without the fix. Record the fix in `docs/FIX_LOG.md` (tag/fingerprint · commit · regression test) so `/verify` can grade it FIXED.

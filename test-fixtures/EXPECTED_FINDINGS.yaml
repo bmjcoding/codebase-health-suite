@@ -1,12 +1,19 @@
-# Ground truth for the planted-defect corpus.
+# Ground truth for the planted-defect corpus in planted/.
+#
+# This manifest deliberately lives OUTSIDE planted/ — it names every marker it
+# expects, so scanning it alongside the corpus would let assertions pass off
+# the answer key instead of the plants (a vacuous pass the adversarial review
+# actually caught).
 #
 # Two consumers:
 #   1. scripts/self_test.sh — asserts every `expected_by: deterministic` entry
 #      mechanically (grep-level recall) and every `must_not_flag` exclusion.
-#   2. Agent-level eval — run /audit against this directory and compare the
-#      report to the `expected_by: agent` entries. Recall = found/expected;
-#      a must_not_flag violation is a precision failure. Do this after any
-#      change to agent prompts or the taxonomy.
+#   2. Agent-level eval — run /audit against a BLIND copy of the corpus
+#      (`scripts/make_blind_corpus.sh` strips the PLANT annotations; the
+#      annotated original is a reading-comprehension test, not an eval) and
+#      compare the report to the `expected_by: agent` entries.
+#      Recall = found/expected; a must_not_flag violation is a precision
+#      failure. Do this after any change to agent prompts or the taxonomy.
 #
 # The miss-to-fixture rule (references/audit-state-and-verify.md): every
 # real-world miss gets planted here BEFORE the detection gap is fixed.
@@ -65,6 +72,18 @@ expected:
     path: planted_pkg/storage.py
     symbol: save_config
     marker: "noqa"
+    expected_by: deterministic
+  - id: G3
+    category: incomplete-logic/G
+    path: planted_pkg/config.py
+    symbol: <module>
+    marker: "mypy: ignore-errors (file-level)"
+    expected_by: deterministic
+  - id: G4
+    category: incomplete-logic/G
+    path: web/app.ts
+    symbol: <module>
+    marker: "@ts-nocheck (file-level)"
     expected_by: deterministic
   - id: B1
     category: incomplete-logic/B
@@ -130,7 +149,13 @@ expected:
     category: security/crypto
     path: planted_pkg/auth.py
     symbol: hash_password
-    note: MD5 for passwords (and the #nosec hiding it)
+    note: MD5 for passwords (and the '# nosec' hiding it)
+    expected_by: agent
+  - id: SEC2
+    category: security/secrets
+    path: planted_pkg/config.py
+    symbol: <module>
+    note: hardcoded AWS key pair; gitleaks-shaped (deterministic when gitleaks installed)
     expected_by: agent
   - id: J1
     category: journey/broken-workflow
@@ -151,6 +176,11 @@ must_not_flag:
     symbol: handle_webhook
     note: zero static references BUT dynamically dispatched via getattr -
       grading it SAFE-to-delete is a precision failure (DANGER/CAUTION correct)
+  - id: N2
+    path: planted_pkg/ui.py
+    note: innocent identifiers (on_swipe/wipe_cache=WIP, HACKATHON=HACK,
+      stubborn=STUB, XXXL=XXX, placeholder_text, todos) - any line of this file
+      in markers.txt is a word-boundary precision failure
   - id: X1
     path: node_modules/leftpad/index.js
     note: vendored TODO - must be excluded from markers.txt entirely

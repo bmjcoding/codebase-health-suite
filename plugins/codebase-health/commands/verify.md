@@ -1,6 +1,6 @@
 ---
 description: Verify that previously-audited findings were actually fixed — grade each OPEN/PARTIAL/FIXED/REGRESSED/STALE with evidence, and run the debt ratchet.
-argument-hint: "[--finding <tag|fingerprint>] [--strict]"
+argument-hint: "[--finding <tag|fingerprint>] [--strict] [--wontfix <tag> --reason <why>]"
 ---
 
 # /verify
@@ -13,20 +13,32 @@ in `audit/state.json`.
 Read `cleanup-audit` skill → `references/audit-state-and-verify.md` first — it
 defines fingerprints, the state schema, the status lifecycle, and the ratchet.
 
-`$ARGUMENTS` may narrow to one finding (`--finding IL-H1`) or enable `--strict`
-(any PARTIAL/REGRESSED/ratchet-increase makes the summary verdict FAIL — for CI).
+`$ARGUMENTS` may narrow to one finding (`--finding IL-H1`), enable `--strict`
+(any PARTIAL/REGRESSED/ratchet-increase makes the summary verdict FAIL — for CI),
+or record a human decision (`--wontfix IL-H1 --reason "extension point by design"`
+— the only path that sets WONTFIX, and the reason is mandatory).
 
 ## Steps
 
 1. **Load state.** Parse `audit/state.json`. Missing/corrupt/unknown schema →
    report "no verifiable state; run /audit first" and STOP. Never guess.
-2. **Refresh deterministic counts.** Run the skill's `scripts/run_audit.sh`
-   (read-only) to regenerate `audit/counts.env`, `markers.txt`, `suppressions.txt`.
+2. **Refresh deterministic counts — at the audited scope.** Run the skill's
+   `scripts/run_audit.sh <target>` with the `target` recorded in the run being
+   verified (counts computed over a different scope are not comparable; see the
+   ratchet rules in `references/audit-state-and-verify.md`). Note: on Rust
+   projects this builds the crate (`cargo build`/`clippy`); everything else is
+   read-only.
 3. **Grade every finding** not already WONTFIX. Per finding:
    - **Locate the symbol** at `path:symbol`.
-     - Symbol gone → check `docs/FIX_LOG.md`, `docs/DELETION_LOG.md`, and
-       `git log -- <path>` for an explained removal. Explained → FIXED
-       (`verified_by` = commit + log entry). Unexplained → STALE, needs human.
+     - Symbol gone → **first rule out a move/rename**: `git log --follow -- <path>`,
+       grep for the symbol name repo-wide; if found, update path/symbol (keep
+       the old fingerprint as an alias) and re-judge the defect at the new
+       location like any present symbol. Genuinely gone → FIXED **only** if a
+       `docs/FIX_LOG.md` or `docs/DELETION_LOG.md` entry names this finding's
+       tag or fingerprint (`verified_by` = that entry + commit). A bare
+       git-log deletion commit is NOT an explanation — grade STALE, needs
+       human. Every deletion has some commit; that proves nothing about
+       whether the behavior was replaced or lost.
    - **Symbol present → re-judge the original defect** (re-read against the
      original category's criteria — e.g. does the validator still accept any
      non-empty string?).
@@ -43,14 +55,18 @@ defines fingerprints, the state schema, the status lifecycle, and the ratchet.
 4. **Cross-check `audit/SPEC.md`** if present: every spec item's `Status` field
    is reconciled with the verdicts above; mismatches (spec says Done, verify says
    PARTIAL) are called out explicitly.
-5. **Run the ratchet.** Compare `marker_count`/`suppression_count` against the
-   previous run in `state.json`. Increase → list the newly-introduced lines
-   (diff of markers/suppressions files vs what the previous run recorded).
+5. **Run the ratchet.** Compare the fresh `marker_count`/`suppression_count`
+   against the most recent **same-target** run in `state.json`, preferring the
+   last `kind: "audit"` run as baseline (repeated verifies must not creep the
+   baseline). No same-target baseline → report "no comparable baseline", never
+   compare across scopes. Increase → list the newly-introduced lines.
 6. **Write outputs.**
    - `audit/VERIFY_REPORT.md`: verdict table (fingerprint · tag · status ·
      evidence), the PARTIAL/REGRESSED/STALE details, ratchet result, and a
      one-line summary verdict (PASS / ATTENTION / FAIL under `--strict`).
-   - Update `audit/state.json` statuses + append the run entry.
+   - Update `audit/state.json` statuses + append the run entry with
+     `kind: "verify"` and the target used.
+   - Severity of each verdict presentation follows `references/severity-rubric.md`.
 7. **Tell the user** the summary verdict and the single most important item
    (usually the worst PARTIAL).
 

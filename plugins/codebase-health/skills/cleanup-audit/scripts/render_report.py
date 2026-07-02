@@ -10,8 +10,10 @@ Usage:
 
 Supported markdown: headings (#..####), tables (GFM pipe), fenced code blocks,
 unordered/ordered lists, bold/italic/inline-code, links, blockquotes, hr, paragraphs.
-Severity words (HIGH/MED/LOW/Critical, SAFE/CAUTION/DANGER, Strong/Worth exploring/
-Speculative) are auto-rendered as colored pills inside table cells.
+Severity words (CRITICAL/HIGH/MED/LOW, SAFE/CAUTION/DANGER, Strong/Worth exploring/
+Speculative), verify statuses (OPEN/PARTIAL/FIXED/REGRESSED/STALE/WONTFIX) and
+journey verdicts (WORKS/BROKEN/DEGRADED) auto-render as colored pills in table
+cells and in '### [SEVERITY] title' finding headings.
 """
 from __future__ import annotations
 import argparse, html, re, sys
@@ -23,6 +25,11 @@ SEVERITY = {
     r"\bSAFE\b": "safe", r"\bStrong\b": "high", r"\bWorth exploring\b": "med",
     r"\bSpeculative\b": "low", r"\bneeds[- ]verification\b": "med",
     r"\bneeds human review\b": "med",
+    # /verify statuses
+    r"\bOPEN\b": "high", r"\bPARTIAL\b": "med", r"\bFIXED\b": "safe",
+    r"\bREGRESSED\b": "crit", r"\bSTALE\b": "med", r"\bWONTFIX\b": "low",
+    # journey verdicts
+    r"\bWORKS\b": "safe", r"\bBROKEN\b": "crit", r"\bDEGRADED\b": "med",
 }
 
 def esc(s: str) -> str:
@@ -117,18 +124,38 @@ def parse(md: str) -> tuple[str, str]:
         if (line.count("|") >= 2 or line.lstrip().startswith("|")) and i + 1 < n \
                 and re.match(r"^\s*\|?\s*:?-{2,}", lines[i+1].replace(" ", "")):
             def cells(row: str) -> list[str]:
+                # split on pipes that are neither escaped nor inside `code spans`
+                # (finding evidence routinely contains `a | b` in backticks)
                 row = row.strip()
                 if row.startswith("|"): row = row[1:]
                 if row.endswith("|"): row = row[:-1]
-                return [c.strip() for c in re.split(r"(?<!\\)\|", row)]
+                out, buf, in_code, k = [], [], False, 0
+                while k < len(row):
+                    ch = row[k]
+                    if ch == "`":
+                        in_code = not in_code; buf.append(ch)
+                    elif ch == "\\" and k + 1 < len(row) and row[k+1] == "|":
+                        buf.append("|"); k += 1
+                    elif ch == "|" and not in_code:
+                        out.append("".join(buf).strip()); buf = []
+                    else:
+                        buf.append(ch)
+                    k += 1
+                out.append("".join(buf).strip())
+                return out
             header = cells(line); i += 2
             body = []
-            while i < n and "|" in lines[i] and lines[i].strip():
+            # a body row must look like a row (leading | or >=2 pipes) — prose
+            # after the table that merely contains one "|" is NOT a row
+            while i < n and lines[i].strip() and \
+                    (lines[i].lstrip().startswith("|") or lines[i].count("|") >= 2):
                 body.append(cells(lines[i])); i += 1
             thead = "".join(f"<th>{inline(c)}</th>" for c in header)
             rows = []
             for r in body:
-                r = (r + [""] * len(header))[:len(header)]
+                if len(r) > len(header):  # never silently drop cell content
+                    r = r[:len(header) - 1] + [" | ".join(r[len(header) - 1:])]
+                r = r + [""] * (len(header) - len(r))
                 rows.append("<tr>" + "".join(render_cell(c) for c in r) + "</tr>")
             htmlout.append(f'<div class="tablewrap"><table><thead><tr>{thead}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>')
             continue
