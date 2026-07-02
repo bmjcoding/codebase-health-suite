@@ -52,6 +52,22 @@ def sev_class(cell_text: str) -> str | None:
             return cls
     return None
 
+# Matches the taxonomy's per-finding heading format: "### [HIGH] title".
+# Bracket form only — a bare leading word would false-positive on ordinary
+# headings like "Safe Deletion Workflow" or "High-level overview".
+HEADING_SEV = re.compile(
+    r"^\[(CRITICAL|HIGH|MED(?:IUM)?|LOW|SAFE|CAUTION|DANGER)\]\s+(.+)$", re.I)
+
+def render_heading_text(txt: str) -> str:
+    """Pill-ify '[SEVERITY]' at the start of a heading — the per-finding report
+    format is a heading + bullets, not a table, so table-cell pills alone would
+    miss most findings."""
+    m = HEADING_SEV.match(txt.strip())
+    if not m:
+        return inline(txt)
+    cls = sev_class(m.group(1)) or "low"
+    return f'<span class="pill {cls}">{esc(m.group(1).upper())}</span> {inline(m.group(2))}'
+
 def render_cell(cell: str) -> str:
     cls = sev_class(cell)
     if cls:
@@ -59,7 +75,7 @@ def render_cell(cell: str) -> str:
     # also pill-ify a leading tag token like "IL-H1" left as plain text — keep plain
     return f"<td>{inline(cell.strip())}</td>"
 
-def parse(md: str) -> str:
+def parse(md: str) -> tuple[str, str]:
     lines = md.splitlines()
     htmlout: list[str] = []
     i, n = 0, len(lines)
@@ -88,7 +104,7 @@ def parse(md: str) -> str:
             sid = slug(txt)
             if lvl in (1, 2):
                 toc.append((lvl, txt, sid))
-            htmlout.append(f'<h{lvl} id="{sid}">{inline(txt)}</h{lvl}>')
+            htmlout.append(f'<h{lvl} id="{sid}">{render_heading_text(txt)}</h{lvl}>')
             i += 1
             continue
 
@@ -96,8 +112,10 @@ def parse(md: str) -> str:
         if re.match(r"^\s*---\s*$", line):
             htmlout.append("<hr/>"); i += 1; continue
 
-        # table (header row + separator)
-        if "|" in line and i + 1 < n and re.match(r"^\s*\|?\s*:?-{2,}", lines[i+1].replace(" ", "")):
+        # table (header row + separator). Require a real pipe row (>=2 pipes or
+        # leading |) so a paragraph merely containing "|" can't be misparsed.
+        if (line.count("|") >= 2 or line.lstrip().startswith("|")) and i + 1 < n \
+                and re.match(r"^\s*\|?\s*:?-{2,}", lines[i+1].replace(" ", "")):
             def cells(row: str) -> list[str]:
                 row = row.strip()
                 if row.startswith("|"): row = row[1:]
