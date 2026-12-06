@@ -34,6 +34,9 @@ These *look* complete and pass tests but don't actually do the work. Read the bo
 - `if`/`elif` branches that are unreachable or always-false (often left from a refactor).
 - Event handlers / callbacks registered but empty.
 - Feature flags permanently off, gating code that was never finished.
+- Disambiguation: a side-effect function that DOES perform its effect but emits
+  no business event is `journey/uninstrumented` (`references/business-vitals.md`),
+  not C — the work happens; only the observability is missing.
 
 ## Category D — Partial coverage of inputs
 - `match`/`if-elif` over an enum or type that omits cases (and lacks a clear `else: raise`).
@@ -65,6 +68,76 @@ institutionalized form of debt because the tooling now actively agrees to ignore
   acceptable; a bare suppression on a public/security path is a finding (MED
   default; HIGH if it hides a confirmed defect). Clusters of suppressions in one
   file signal a module that was forced past the tools rather than finished.
+- Test-scope suppressions of nondeterminism (`@pytest.mark.flaky`, retry
+  wrappers around a test) are graded under test-health T7
+  (`references/test-health.md`), not here.
+
+---
+
+## Category naming rule (adding a category? read this first)
+
+Letters freeze at **A–G**. New categories take **word-keys**, not letters: in
+the tag grammar H already means HIGH severity (`IL-H1` = incomplete-logic HIGH
+#1, per `spec-format.md`), so "Category H" would be ambiguous to anyone fluent
+in the tags — and taking I while skipping H invites the same drift. Hence
+**Category LOG** and **Category TX** below, and every future category follows
+suit.
+
+## Category LOG — Logging & observability anti-patterns
+The code runs; nobody can see it run. (`LOGGING_RE` in `scripts/debt_patterns.sh`
+mirrors the stdout-channel list here — change them together. `run_audit.sh`
+collects hits into `audit/stdout_logging.txt` as candidates, not verdicts.)
+- **Stdout/stderr as production log channel**: `print`, `sys.stdout.write`,
+  `console.log/info/debug`, `fmt.Println` on library/server/request-serving
+  paths — unleveled, unstructured, invisible to log aggregation. Debug prints
+  LOW; library/server paths MED.
+- **Log-and-swallow** — Category B's stricter cousin: `except Exception as e:
+  log.error(e)` then carry on as if the operation succeeded. Worse than a bare
+  `except: pass` in one way: the log line makes it LOOK handled. HIGH with
+  confirmed reachability on data-write/auth/payment paths.
+- **Sensitive values in logs**: tokens, passwords, PII in log lines (CWE-532).
+  This is a security lens — precedence (see `audit-state-and-verify.md`) routes
+  the finding to `security/logging` with `incomplete-logic/LOG` in lenses.
+- **Absence of structured logging / correlation IDs**: a module whose
+  request-serving paths emit nothing traceable, or logs that cannot be joined
+  across a request. Report at `<module>` level, only on demonstrably
+  request-serving paths, and hard-cap MED needs-verification per the 1.4.0
+  rubric absence gate (`severity-rubric.md`, 1.4.0 amendments — this is a new
+  rule in 1.4.0, not a pre-existing one).
+- Guardrails: CLI/user-facing output, `__main__` blocks, tests, dev scripts,
+  and shell `echo` are CORRECT uses of stdout — not findings.
+
+## Category TX — Missing transactional integrity on critical operations
+Money moves, state transitions, side effects fire — what happens when the
+request arrives twice, or dies halfway?
+- **Missing idempotency-key/dedup guard** on non-GET handlers and
+  webhook/queue consumers (at-least-once delivery is the default; a consumer
+  without a processed-key check double-executes).
+- **Unsafe retry around a non-idempotent call**: a retry loop wrapping a
+  charge/POST/write with no idempotency key — the retry IS the duplicate
+  deliverer.
+- **Double-submit windows**: check-then-act gaps where a second submission
+  slips through before the first commits.
+- **Missing compensating action** on multi-step sequences (step 2 fails, step
+  1's side effect is never undone).
+- **Missing audit trail** on money-like transitions (who/when/what is
+  unrecoverable after the fact).
+- Priority seeds: `audit/vital_candidates.txt ∩ tx_retries.txt − tx_guards.txt`
+  (the seed regexes live in `run_audit.sh` — change them together with this
+  category).
+- Owners: security-auditor (file-scoped) and journey-walker (journey-scoped) —
+  shared the way Category G is; precedence dedups to
+  `security/transactional-integrity` with journey in lenses.
+- Canonical slugs: `non-idempotent-handler`, `missing-dedup-guard`,
+  `unsafe-retry`, `double-submit-window`, `missing-compensation`,
+  `missing-audit-trail`.
+- Severity: a traced double-execution or partial-failure path on a money path
+  is the rubric's existing CRITICAL data-corruption row — and CRITICAL still
+  requires naming who can deliver the duplicate. Inferred-but-untraced caps at
+  MED needs-verification.
+- Guardrails — idempotent-by-construction is NOT a finding: pure reads,
+  PUT-style upserts, `ON CONFLICT` writes, key-checked handlers, SDK
+  `idempotency_key=` usage.
 
 ---
 
@@ -84,6 +157,11 @@ code, translate:
 | Silent no-op (C) | `save_*` that never writes | handler registered with empty body / `noop` | side-effect fn whose body only constructs and drops | method that logs "saving..." and returns |
 | Doc contradiction (F) | docstring promises behavior body lacks | JSDoc/TSDoc drift from implementation | `///` doc comment vs body drift | godoc comment vs body drift |
 | Unregistered path (E) | missing from `__all__`/registry | missing from barrel export / router table | not wired into the dispatch `match` / inventory | not registered in `init()` / route table |
+| Stdout logging (LOG) | `print(...)` / `sys.stdout.write` on a server path | `console.log/info/debug` in server/lib code | `println!`/`dbg!` outside CLI output | `fmt.Println` where `log`/`slog` belongs |
+| Log-and-swallow (LOG) | `except ... : log.error(e)` then proceed | `catch (e) { console.error(e) }` and continue | `if let Err(e) = r { error!(..) }` and proceed | `if err != nil { log.Println(err) }` and fall through |
+| No correlation ID (LOG) | handler logs without request/trace id | handler logs without request-id middleware/context | handler without `tracing` span/fields | logs without request-scoped `context.Context` fields |
+| Non-idempotent consumer (TX) | webhook/queue handler with no processed-key check | webhook route with no event-id dedup | consumer without dedup lookup before side effect | consumer without processed-ID check before write |
+| Unsafe retry (TX) | `for attempt in range(n):` around a keyless POST/charge | axios/fetch retry wrapper around a POST | retry crate around a non-idempotent call | retry loop around `http.Post` without a key |
 
 Rust and Go compilers catch some C/D instances at build time — do not re-report
 what the compiler already rejects; focus on what compiles cleanly and still lies.
@@ -107,5 +185,5 @@ what the compiler already rejects; focus on what compiles cleanly and still lies
 ## Judgment guardrails
 - An abstract method, `Protocol`, or `.pyi` stub raising `NotImplementedError` / using `...` is **correct**, not a finding.
 - A documented extension point (plugin authors override it) is not incomplete — check docstring/ABC.
-- Test fixtures and mocks legitimately return canned data — scope Category B to non-test code unless the test asserts real behavior.
+- Test fixtures and mocks legitimately return canned data — canned data consumed by a real assertion is fine; a test that constrains nothing at all is test-health territory (`references/test-health.md`), owned by the test-health-auditor, not Category B.
 - When unsure, mark as **candidate / needs human review**, never as a confirmed fix.

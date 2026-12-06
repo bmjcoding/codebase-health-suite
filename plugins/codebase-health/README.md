@@ -20,7 +20,7 @@ fingerprints; and `/verify` grades every fix with evidence before it counts.
 | **Fix verification** | `/verify` — grades every prior finding OPEN/PARTIAL/FIXED/REGRESSED/STALE with evidence; runs the debt ratchet |
 | Safe deletion | graded SAFE/CAUTION/DANGER workflow + deletion test + `DELETION_LOG.md` |
 | Prevention between audits | warn-only hook flags newly introduced markers/suppressions (`check_new_debt.sh`) |
-| End-to-end orchestration | `/audit` — six agents to measured coverage → report + spec + state + offline HTML |
+| End-to-end orchestration | `/audit` — seven agents to measured coverage → report + spec + state + offline HTML |
 
 The architecture and diagnosis layers adapt Matt Pocock's engineering skills
 ([mattpocock/skills](https://github.com/mattpocock/skills), MIT).
@@ -31,16 +31,20 @@ prompt-driven and unchanged.
 
 ## Commands
 
-- `/audit` — **the one command.** Six agents in parallel, coverage ledger +
+- `/audit` — **the one command.** Seven agents (journey-walker first — it
+  writes the shared trace — then six in parallel), coverage ledger +
   loop-until-dry (a mandatory **Not covered** section — "clean" and "unread" are
   never conflated), adversarial verification of HIGH+ findings, then:
   `audit/HEALTH_REPORT.md` + `audit/SPEC.md` + `audit/state.json` +
   `audit/HEALTH_REPORT.html`.
 - `/verify` — the back half of the loop. Re-judges every fingerprinted finding
   after fixes land: FIXED needs evidence (a regression test or explained
-  removal); "looks fixed, no test" is PARTIAL by definition. Runs the
-  marker/suppression ratchet. `--strict` for CI.
-- `/health-audit` — report-only audit (all six agents).
+  removal); "looks fixed, no test" is PARTIAL by definition. Closing tests are
+  rerun 5x in fresh processes — a flaky closing test grades PARTIAL, never
+  FIXED. Runs the marker/suppression ratchet; the CI debt check is strict by
+  default (`--no-strict`/`WARN_ONLY=1` to relax — the edit-time hook always
+  warns only).
+- `/health-audit` — report-only audit (all seven agents).
 - `/dead-code` — find + safely remove dead/unused/redundant code.
 - `/incomplete-logic` — find partially-implemented logic only.
 - `/architecture` — review shape: shallow modules, leaky seams, over-abstraction.
@@ -50,7 +54,7 @@ prompt-driven and unchanged.
 
 ```
 /audit   →  evidence (tools+markers+suppressions+coverage+git history)
-         →  6 agents to measured coverage (ledger; re-dispatch until dry)
+         →  7 agents to measured coverage (ledger; re-dispatch until dry)
          →  adversarial check of HIGH+  →  report + SPEC + state.json (fingerprints)
 fixes    →  humans or agents execute SPEC waves; FIX_LOG per item
 /verify  →  every finding re-judged with evidence: OPEN/PARTIAL/FIXED/REGRESSED

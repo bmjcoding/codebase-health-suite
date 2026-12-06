@@ -23,7 +23,15 @@ Generate **3–5 ranked, falsifiable hypotheses** before testing any. Format: "I
 One probe per prediction, one variable at a time. Prefer debugger/REPL > targeted boundary logs > never "log everything and grep". Tag every debug log with a unique prefix (`[DEBUG-a4f2]`) so cleanup is one grep. **Perf branch:** measure first (timing harness/profiler/query plan), then bisect — logs are usually wrong for perf.
 
 ## Phase 5 — Fix + regression test
-Write the regression test **before** the fix — but only if a **correct seam** exists (one that exercises the real bug pattern at the call site). **If no correct seam exists, that is itself the finding** — the architecture is preventing the bug from being locked down; route it to architecture review. Otherwise: failing test → watch fail → fix → watch pass → re-run the original loop.
+Write the regression test **before** the fix — but only if a **correct seam** exists (one that exercises the real bug pattern at the call site). **If no correct seam exists, that is itself the finding** — the architecture is preventing the bug from being locked down; route it to architecture review.
+
+**Anti-flakiness checklist** — the regression test must satisfy ALL of these, or it cannot serve as closure evidence:
+- **No sleeps, no wall-clock** — no `time.sleep`/`setTimeout` synchronization, no `datetime.now()`/`Date.now()` reads; inject the clock (frozen time, fake timers).
+- **Seeded randomness** — any randomness on the path takes an explicit seed or a seeded instance.
+- **No real network** — fake the transport; a unit test that dials out is itself a `test-health/T5` finding.
+- **Order-independent and fresh-process rerunnable** — no shared mutable state with other tests; passes from a cold process, any order.
+
+Closing sequence: failing test → watch fail → fix → watch pass **five consecutive runs** (randomize test order on one of them) → re-run the original loop. The deterministic screen for the checklist is `FLAKY_RE` in `scripts/debt_patterns.sh` (judged, not auto-fatal — seeded/injected/faked hits are mitigated), and `/verify` enforces the same gate: closing tests rerun N=5 in fresh processes, and a test that cannot pass 5/5 grades the finding PARTIAL, never FIXED.
 
 ## Phase 6 — Cleanup + post-mortem
 Original repro gone; regression test passes (or seam-absence documented); all `[DEBUG-]` logs removed; throwaways deleted; the correct hypothesis recorded in the commit message. Then ask: **what would have prevented this?** If the answer is architectural, hand off to architecture review *after* the fix — you know more now.

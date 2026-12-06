@@ -44,14 +44,17 @@ Every finding becomes one item with all of these fields:
 - **Location**: `path/to/file.py:120-148`
 - **What's wrong**: one or two sentences, concrete.
 - **Fix**: the actual change — interface before/after for structural items, not just "refactor this".
-- **Regression-test seam**: the exact test entry point + assertion that proves it. If none exists, say so and add "create seam" as a sub-task (and cross-link to ARCH).
+- **Regression-test seam**: the exact test entry point + assertion that proves it. When the path touches time, randomness, or the network, also name the **injection point** (clock / seed / transport) the test will use — a seam that forces sleeps or live calls produces a flaky closing test, which `/verify` grades PARTIAL. If none exists, say so and add "create seam" as a sub-task (and cross-link to ARCH).
 - **Risk / reversibility**: blast radius, what could break, how to revert.
 - **Depends on**: other TAGs that must land first (keeps wave ordering honest).
 ```
 
 "Done" is the implementer's claim; "Verified" is `/verify`'s judgment with
 evidence. The gap between the two is exactly where half-done fixes hide — never
-collapse them.
+collapse them. Determinism note: the evidence must itself be deterministic — a
+closing test that cannot pass `/verify`'s rerun gate (N=5 fresh-process runs,
+fixed, no override) is not evidence, however green a single run looked. A
+nondeterministic pass never rounds "Done" up to "Verified".
 
 Carry the **tags verbatim** from the report (e.g. `IL-H1`, `SEC-H1`, `PERF-H1`, `DC-H1`, `ARCH-H1`) so the spec and report stay cross-referenceable.
 
@@ -64,7 +67,8 @@ Carry the **tags verbatim** from the report (e.g. `IL-H1`, `SEC-H1`, `PERF-H1`, 
 ## `docs/FIX_LOG.md` (the DELETION_LOG for fixes)
 
 Whoever executes a spec item records, per fix: the **tag + fingerprint**, the
-**commit SHA**, the **regression test** added/updated (path + what it asserts),
-and anything intentionally left out of scope. `/verify` reads this log to
-explain removed symbols and to grade FIXED vs PARTIAL. No log entry + no test =
-at best PARTIAL, regardless of how the code looks.
+**commit SHA**, the **regression test** added/updated (path + what it asserts,
+plus **rerun evidence** — e.g. `5/5`, matching `/verify`'s fixed N=5 gate), and
+anything intentionally left out of scope. `/verify` reads this log to explain
+removed symbols and to grade FIXED vs PARTIAL. No log entry + no test = at best
+PARTIAL, regardless of how the code looks.

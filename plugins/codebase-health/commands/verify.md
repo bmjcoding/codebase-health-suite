@@ -43,23 +43,51 @@ or record a human decision (`--wontfix IL-H1 --reason "extension point by design
      original category's criteria — e.g. does the validator still accept any
      non-empty string?).
      - Defect still present → OPEN (or REGRESSED if it was previously FIXED).
-     - Defect gone → **check for a regression test**: find the test that
-       exercises this seam; confirm it asserts the fixed behavior. Where
-       runnable, run it. If the test exists and passes → FIXED with
-       `verified_by` = test path. If the code is fixed but no test exists →
-       **PARTIAL** ("fixed without lockdown") — never round up to FIXED.
+     - Defect gone → **run the closing-test determinism gate** (defined in
+       `references/audit-state-and-verify.md` § "Closing-test determinism" —
+       the escape-probability rationale lives there, not here). Find the test
+       that exercises this seam and confirm it asserts the fixed behavior,
+       then run it **5 times, each in a fresh process**, order-randomized on
+       one of the five where the runner supports it (`pytest -p randomly`,
+       `jest`, `go test -shuffle=on`). **N=5 is fixed per Decision 3 — no
+       override flag exists.** Screen the test's file with `FLAKY_RE` sourced
+       from the skill's `scripts/debt_patterns.sh` (the same definition the
+       detector and the prevention hook use). Screen hits are judged, not
+       auto-fatal: a demonstrably mitigated source — seeded randomness,
+       injected/frozen clock, faked transport, `tmp_path` — passes with a note.
+       - 5/5 green + clean-or-mitigated screen → FIXED with `verified_by` =
+         test path **plus the rerun count**, e.g.
+         `tests/test_auth.py::test_rejects_unknown_key (5/5)`.
+       - Any red among the five, an unrunnable test, an unmitigated screen
+         hit, or no test at all → **PARTIAL** — locked by a flaky test is
+         not locked; never round up to FIXED.
      - Defect *partially* addressed (some paths fixed, others not; TODO left in
        the fix; error path still fake) → PARTIAL with the remaining defect
        quoted. This is the highest-value verdict — half-done fixes are new
        half-baked code.
+   - **`test-health/*` findings** close per `references/test-health.md`
+     (§ Closure), strongest evidence first: (nondeterminism) deterministic
+     replacement plus a bounded stability probe; (vacuity) a fresh owner-run
+     mutation report with the previously-survived mutants killed, or the
+     re-read assertion now substantive plus a passing run. A
+     still-unconstraining rewrite → PARTIAL. Deletion requires a
+     FIX_LOG/DELETION_LOG entry naming the fingerprint, else STALE.
+   - **`journey/uninstrumented` findings**: an emission added without a test
+     asserting it fires → PARTIAL — an unasserted emission is not locked down.
 4. **Cross-check `audit/SPEC.md`** if present: every spec item's `Status` field
    is reconciled with the verdicts above; mismatches (spec says Done, verify says
    PARTIAL) are called out explicitly.
-5. **Run the ratchet.** Compare the fresh `marker_count`/`suppression_count`
-   against the most recent **same-target** run in `state.json`, preferring the
-   last `kind: "audit"` run as baseline (repeated verifies must not creep the
+5. **Run the ratchet.** Compare all eight fresh counts (`marker_count`,
+   `suppression_count`, `flaky_count`, `test_vacuity_count`, `test_skip_count`,
+   `stdout_logging_count`, `giant_file_count`, `commented_code_count`) against
+   the most recent **same-target** run in `state.json`, preferring the last
+   `kind: "audit"` run as baseline (repeated verifies must not creep the
    baseline). No same-target baseline → report "no comparable baseline", never
-   compare across scopes. Increase → list the newly-introduced lines.
+   compare across scopes; a pre-1.4 baseline lacks the six new counts → report
+   "no comparable baseline for `<count>`" for those counts alone — never read
+   an absent field as 0, never report a fake regression. Increase → list the
+   newly-introduced lines. `stdout_logging_count` is report-only: it never
+   flips the summary verdict to FAIL, even under `--strict`.
 6. **Write outputs.**
    - `audit/VERIFY_REPORT.md`: verdict table (fingerprint · tag · status ·
      evidence), the PARTIAL/REGRESSED/STALE details, ratchet result, and a
@@ -74,6 +102,9 @@ or record a human decision (`--wontfix IL-H1 --reason "extension point by design
 
 - Evidence or it didn't happen: FIXED requires `verified_by`. "The code looks
   right now" without a test is PARTIAL by definition.
+- A nondeterministic pass never rounds up to FIXED: any red among the 5 reruns,
+  an unrunnable closing test, or an unmitigated `FLAKY_RE` hit grades PARTIAL
+  (loop-safety invariant 9 — a flaky gate is no gate).
 - Never modify product code, tests, or docs — report only. If a missing
   regression test should be written, that's a spec item, not a `/verify` action.
 - Verdicts must be reproducible: quote the exact code/test lines that justify
